@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .systems import System
+from .systems import System, require_fcidump
 
 __all__ = ["Problem", "load_problem"]
 
@@ -69,20 +69,18 @@ def load_problem(system: System, fcidump: Path | str | None = None) -> Problem:
         fcidump: Explicit override, mostly for one-off files not in the registry.
 
     Raises:
-        SystemExit: If the file is missing, or if its header disagrees with the registry
-            -- a silent mismatch here produces a plausible-looking but wrong energy, so
-            it is worth failing loudly.
+        SystemExit: If the file is missing, is not the file the registry was validated
+            against, or has a header that disagrees with the registry -- a silent
+            mismatch here produces a plausible-looking but wrong energy, so it is worth
+            failing loudly.
     """
     from pyscf import ao2mo
     from pyscf.tools import fcidump as fcidump_mod
 
-    path = Path(fcidump).expanduser() if fcidump is not None else system.fcidump()
-    if not path.is_file():
-        raise SystemExit(
-            f"FCIDUMP not found for system {system.name!r}: {path}\n"
-            f"Expected it in the repository checkout. If your copy lives elsewhere, set "
-            f"{system.name.upper()}_FCIDUMP=<path> (or QCSC_PREFECT_ROOT=<repo root>)."
-        )
+    # Existence, the download hint for fetched files, and the content checksum all live in
+    # require_fcidump. The header check below is still worth doing: it is the cheap catch
+    # for a file whose checksum was never pinned.
+    path = require_fcidump(system, Path(fcidump) if fcidump is not None else None)
 
     ctx = fcidump_mod.read(str(path))
     norb = int(ctx["NORB"])

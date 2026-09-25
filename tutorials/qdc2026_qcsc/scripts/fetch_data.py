@@ -1,17 +1,30 @@
 #!/usr/bin/env python3
 """Fetch the large assets that are *not* in the repository. Standard library only.
 
-The FCIDUMPs are committed (``algorithms/sbd/data/``) and need no download -- a clean
-checkout can run every phase on synthetic samples immediately. What is missing from git is
-the measured hardware sample pool, which is tens of MB of NumPy archive and does not belong
-in version control. Those are published as GitHub **release assets** and fetched here.
+Two kinds of thing are missing from a clean checkout:
+
+* the **[4Fe-4S] FCIDUMP** (9.6 MB) -- too large to carry in git, and the session's
+  headline system needs it;
+* the **measured hardware sample pools** (tens of MB of NumPy archive), which do not
+  belong in version control at all.
+
+The small FCIDUMPs (``n2``, ``fe2s2``) *are* committed under ``algorithms/sbd/data/``, so
+those two systems run immediately.
 
     python scripts/fetch_data.py --list
-    python scripts/fetch_data.py fe4s4_kingston
+    python scripts/fetch_data.py fe4s4_fcidump
     python scripts/fetch_data.py --all
 
-Downloads are verified against a recorded SHA-256. An entry whose ``sha256`` is still
-``None`` has not been published yet; the script refuses to pretend otherwise.
+Downloads are verified against a recorded SHA-256, and this is not ceremony: there is more
+than one Fe4S4 integral file in circulation with a byte-identical ``NORB=36, NELEC=54,
+MS2=0`` header and different numbers in the body. A header check cannot separate them; a
+checksum can. An entry whose ``sha256`` is still ``None`` has not been published yet, and
+the script refuses to download it rather than pretend otherwise.
+
+Environment overrides, for staging a release before it is public:
+
+    QDC26_DATA_REPO=hhorii/qcsc-prefect     # owner/repo hosting the release
+    QDC26_DATA_TAG=qdc2026-tutorial-data-v1 # release tag
 """
 
 from __future__ import annotations
@@ -26,13 +39,16 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+#: Repository hosting the release. Override with QDC26_DATA_REPO to pull from a fork while
+#: the upstream release is still being staged.
+DATA_REPO = os.environ.get("QDC26_DATA_REPO", "qiskit-community/qcsc-prefect")
 #: Release tag the assets hang off. Override with QDC26_DATA_TAG while staging a release.
 RELEASE_TAG = os.environ.get("QDC26_DATA_TAG", "qdc2026-tutorial-data-v1")
-RELEASE_BASE = (
-    f"https://github.com/qiskit-community/qcsc-prefect/releases/download/{RELEASE_TAG}"
-)
+RELEASE_BASE = f"https://github.com/{DATA_REPO}/releases/download/{RELEASE_TAG}"
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "samples"
+#: Everything lands under ``data/``; each asset names its own subdirectory, because a
+#: FCIDUMP and a sample pool are not the same kind of thing and the gitignore rules differ.
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 @dataclass(frozen=True)
@@ -45,6 +61,8 @@ class Asset:
     #: demo machine is not something to shrug at.
     sha256: str | None = None
     approx_mb: float | None = None
+    #: Subdirectory of ``data/`` this asset belongs in.
+    subdir: str = "samples"
 
     @property
     def url(self) -> str:
@@ -52,10 +70,23 @@ class Asset:
 
     @property
     def dest(self) -> Path:
-        return DATA_DIR / self.filename
+        return DATA_DIR / self.subdir / self.filename
 
 
 ASSETS: dict[str, Asset] = {
+    "fe4s4_fcidump": Asset(
+        name="fe4s4_fcidump",
+        filename="fcidump_Fe4S4_MO.txt",
+        subdir="fcidump",
+        description=(
+            "[4Fe-4S] active-space integrals: (54e, 36o) MS2=0 -> 72 qubits, from a "
+            "broken-symmetry UHF reference. The FCIDUMP behind the reference energies in "
+            "systems.py. NOT the same file as algorithms/sbd/data/fcidump_Fe4S4_MO.txt, "
+            "which has an identical header and older integrals -- hence the checksum."
+        ),
+        sha256="0b840102a4894fee4648944f2bf3bb5d85828deb4b7e71b964136bbc4c9e01ce",
+        approx_mb=9.6,
+    ),
     "fe4s4_kingston": Asset(
         name="fe4s4_kingston",
         filename="raw_samples_uhf_kingston.npz",
@@ -145,17 +176,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.list or (not args.names and not args.all):
-        print(f"release tag: {RELEASE_TAG}")
+        print(f"release:     {DATA_REPO} @ {RELEASE_TAG}")
         print(f"destination: {DATA_DIR}")
         print()
         for asset in ASSETS.values():
             state = "published" if asset.sha256 else "NOT YET PUBLISHED"
             have = " [present]" if asset.dest.is_file() else ""
-            print(f"  {asset.name}  ({state}){have}")
+            size = f", ~{asset.approx_mb:.1f} MB" if asset.approx_mb else ""
+            print(f"  {asset.name}  ({state}{size}){have}")
+            print(f"      -> {asset.dest.relative_to(DATA_DIR.parent)}")
             print(f"      {asset.description}")
         print()
-        print("The FCIDUMPs are committed to the repository; nothing here is needed to run")
-        print("the tutorial on synthetic samples.")
+        print("n2 and fe2s2 are committed and need nothing from here. fe4s4 needs")
+        print("fe4s4_fcidump. Sample pools are optional everywhere -- without them, runs use")
+        print("synthetic bitstrings, which exercise the pipeline but reproduce no published")
+        print("energy.")
         return 0
 
     selected = list(ASSETS.values()) if args.all else [

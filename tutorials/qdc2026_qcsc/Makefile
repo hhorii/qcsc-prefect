@@ -15,7 +15,8 @@ RUNS    ?= runs
 .DEFAULT_GOAL := help
 
 .PHONY: help venv check install-phase1 install-sbd install-phase3 install-dev \
-        phase1 phase1-sbd phase2 phase3 refs test lint fmt data clean distclean
+        phase1 phase1-sbd phase2 phase3 refs test lint fmt data data-fe4s4 \
+        clean distclean
 
 help:
 	@echo "Setup"
@@ -33,7 +34,8 @@ help:
 	@echo ""
 	@echo "Support"
 	@echo "  make refs               regenerate classical reference energies for SYSTEM"
-	@echo "  make data               list/fetch published sample pools"
+	@echo "  make data               list the fetchable assets and what is already here"
+	@echo "  make data-fe4s4         fetch the [4Fe-4S] FCIDUMP (9.6 MB, required for fe4s4)"
 	@echo "  make test lint fmt      developer checks"
 
 venv:
@@ -83,6 +85,11 @@ refs:
 
 data:
 	$(PY) scripts/fetch_data.py --list
+
+# The one download Phase 1's headline system cannot do without. 9.6 MB, SHA-256 verified,
+# lands in the gitignored data/fcidump/.
+data-fe4s4:
+	$(PY) scripts/fetch_data.py fe4s4_fcidump
 
 test:
 	$(PY) -m pytest

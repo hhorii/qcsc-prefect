@@ -45,8 +45,11 @@ number is the entire argument for Phases 2 and 3. Fe2S2 is the honest laptop sta
 genuinely open-shell and strongly correlated (it needs a broken-symmetry UHF reference,
 same as Fe4S4), at a subspace size one process can hold.
 
-All three FCIDUMPs are **committed to this repository** — a clean checkout runs without a
-download step.
+`n2` and `fe2s2` run on a clean checkout: their FCIDUMPs are committed. `fe4s4`'s is 9.6 MB, so
+it is fetched — `make data-fe4s4`, or
+`python scripts/fetch_data.py fe4s4_fcidump`. Every FCIDUMP is SHA-256 pinned, which
+[`data/README.md`](data/README.md) explains is not a formality: two Fe4S4 integral files exist
+with identical `NORB=36, NELEC=54, MS2=0` headers and different numbers.
 
 ## Quick start
 
@@ -121,7 +124,7 @@ phase1_baseline/       one process
 phase2_scaleout/       mpirun, plus submit.slurm and submit.pjsub
 phase3_orchestrate/    the Prefect flow and its blocks
 scripts/               check_env.py, fetch_data.py — stdlib only, run before installing
-data/                  generated reference energies and fetched sample pools
+data/                  fetched FCIDUMP + sample pools, generated reference energies
 tests/                 registry/FCIDUMP agreement, and the no-Prefect rule
 ```
 
@@ -132,9 +135,10 @@ Two rules the tests enforce, because they are the parts most likely to rot:
   [`tests/test_prefect_free.py`](tests/test_prefect_free.py) checks it in a subprocess. In
   particular, do not reach for `algorithms/qcsc_workflow_utility` from here — it decorates
   its integral builders with Prefect's `@task`.
-- **The registry must agree with the FCIDUMP headers.** A mismatch produces a
-  plausible-looking wrong energy rather than an error, so
-  [`tests/test_systems.py`](tests/test_systems.py) fails loudly on it.
+- **The registry must agree with the FCIDUMPs — header *and* checksum.** A mismatch produces
+  a plausible-looking wrong energy rather than an error, so
+  [`tests/test_systems.py`](tests/test_systems.py) fails loudly on it. The checksum is the
+  half that matters: a header identifies the active space, not the integrals in it.
 
 ## Judging the answer
 

@@ -314,25 +314,43 @@ def package_status(import_name: str) -> tuple[bool, str]:
         return True, "installed (version unknown)"
 
 
+#: ``{system: (relpath from repo root, fetch asset or None)}``. Deliberately duplicated from
+#: ``qdc26_qcsc.systems`` rather than imported: this script must run before the package is
+#: installed, and on a Python too old to import it. ``tests/test_systems.py`` keeps the two
+#: copies honest.
+FCIDUMPS = {
+    "n2": ("algorithms/sbd/data/fcidump_N2_MO.txt", None),
+    "fe2s2": ("algorithms/sbd/data/fe2s2_40q.fcidump", None),
+    "fe4s4": ("tutorials/qdc2026_qcsc/data/fcidump/fcidump_Fe4S4_MO.txt", "fe4s4_fcidump"),
+}
+
+
 def check_data() -> list[str]:
-    """Are the FCIDUMPs present? They are committed, so this should just pass."""
-    root = Path(os.environ.get("QCSC_PREFECT_ROOT", "")) if os.environ.get(
-        "QCSC_PREFECT_ROOT"
-    ) else Path(__file__).resolve().parents[3]
-    data = root / "algorithms" / "sbd" / "data"
-    expected = {
-        "n2": "fcidump_N2_MO.txt",
-        "fe2s2": "fe2s2_40q.fcidump",
-        "fe4s4": "fcidump_Fe4S4_MO.txt",
-    }
-    lines = [f"     data directory      {data}"]
-    for name, filename in expected.items():
-        path = data / filename
+    """Which systems can run right now.
+
+    The committed FCIDUMPs missing is a broken checkout; the fetched one missing is just a
+    command you have not run yet, so the two are reported differently.
+    """
+    env_root = os.environ.get("QCSC_PREFECT_ROOT")
+    root = Path(env_root) if env_root else Path(__file__).resolve().parents[3]
+    lines = [f"     repo root           {root}"]
+    for name, (relpath, asset) in FCIDUMPS.items():
+        override = os.environ.get(f"{name.upper()}_FCIDUMP")
+        path = Path(override).expanduser() if override else root / relpath
+        note = "  [from $%s_FCIDUMP]" % name.upper() if override else ""
         if path.is_file():
             size_mb = path.stat().st_size / 1e6
-            lines.append(f"{OK} {name:<19} {filename} ({size_mb:.1f} MB)")
+            lines.append(f"{OK} {name:<19} {path.name} ({size_mb:.1f} MB){note}")
+        elif override:
+            # An override that points at nothing is a typo, not a missing download, so do
+            # not send them off to fetch a file they may already have somewhere else.
+            lines.append(f"{BAD} {name:<19} ${name.upper()}_FCIDUMP points at nothing")
+            lines.append(f"     {'':<19} {path}")
+        elif asset:
+            lines.append(f"{WARN} {name:<19} not fetched yet")
+            lines.append(f"     {'':<19} fix: python scripts/fetch_data.py {asset}")
         else:
-            lines.append(f"{BAD} {name:<19} {filename} not found")
+            lines.append(f"{BAD} {name:<19} {path} not found")
     return lines
 
 

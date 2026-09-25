@@ -57,10 +57,20 @@ fails everywhere else, with `Failed to open FCIDUMP` from the ranks you were not
 same applies to `--temp_dir`.
 
 ```bash
+python scripts/fetch_data.py fe4s4_fcidump          # if it is not on this system yet
+cp tutorials/qdc2026_qcsc/data/fcidump/fcidump_Fe4S4_MO.txt /shared/qdc26/data/
 export FE4S4_FCIDUMP=/shared/qdc26/data/fcidump_Fe4S4_MO.txt
 ```
 
-Both submit scripts carry this as a commented-out line for exactly this reason.
+Both submit scripts carry the `export` as a commented-out line for exactly this reason.
+
+The Fe4S4 FCIDUMP is fetched rather than committed, so on a cluster there are two ways to get
+it there, and the shared-filesystem rule decides between them: fetch straight into a shared
+path (`QCSC_PREFECT_ROOT` pointing at a checkout on `$HOME` usually already is one), or fetch
+on the login node and copy. What does *not* work is fetching into a node-local scratch
+directory. If the login node has no outbound network — some sites — download it elsewhere and
+`scp` it; the checksum in `systems.py` verifies whatever arrives, so a truncated transfer is
+caught before it costs an allocation.
 
 ### mpi4py and sbd-eigensolver must use the same MPI
 

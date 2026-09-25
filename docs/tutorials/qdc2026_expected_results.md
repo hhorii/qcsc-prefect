@@ -144,11 +144,12 @@ and is the right thing for an install check — but it is not a quantum sample, 
 reproduce any published energy**. Expect an energy well above UHF and no useful convergence.
 
 Every report records `samples.source`, so a synthetic run is never mistaken for a measured one
-after the fact. For real numbers, fetch a measured pool:
+after the fact. For real numbers you need two fetched files — the integrals and the pool:
 
 ```bash
 python scripts/fetch_data.py --list
-python scripts/fetch_data.py fe4s4_kingston
+python scripts/fetch_data.py fe4s4_fcidump      # required for --system fe4s4 at all
+python scripts/fetch_data.py fe4s4_kingston     # the measured samples
 ```
 
 `fe4s4_kingston` is the `ibm_kingston` pool behind the Fe4S4 reference table above: 5 × 10⁶
@@ -161,10 +162,15 @@ twirling).
    determinant. Try `--include_hf`, which forces the lowest-index determinant in. Any single
    determinant's own diagonal energy is a hard lower bound on what a subspace containing it can
    reach, so if forcing it in moves the answer, your sampled pool was missing it.
-2. **Does the report's `system` block match the registry?** `load_problem` raises on any
-   NORB / NELEC / MS2 disagreement between the FCIDUMP header and the registry, precisely
-   because a silent mismatch produces a plausible-looking wrong energy — which is worse than a
-   crash.
+2. **Did you get past the FCIDUMP checks?** If the run started, you did — and that is worth
+   knowing, because it is the check with no visible output. `require_fcidump` verifies the
+   file's SHA-256 against the registry before anything is read, and `load_problem` then
+   cross-checks NORB / NELEC / MS2. The checksum is the one that matters here: the Fe4S4
+   energies above were produced with one specific integral file, and a *different* Fe4S4
+   FCIDUMP with a byte-identical header exists in this repository's history. Run against that
+   one and the comparisons on this page no longer mean anything, with nothing in the output to
+   indicate it. A header identifies an active space; only a checksum identifies the integrals
+   in it.
 3. **Did the subspace dimension grow between iterations?** A flat `subspace_dim` across the
    outer loop means configuration recovery is not adding anything, and the energy will not
    improve no matter how long you wait.

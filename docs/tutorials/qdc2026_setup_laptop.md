@@ -132,17 +132,34 @@ conda would mean maintaining a second environment story for no capability gained
 
 ## Data
 
-Nothing to download. The three FCIDUMPs are committed under `algorithms/sbd/data/`, so a clean
-checkout runs every phase. Measured hardware sample pools are published as release assets and
-fetched on demand:
+`n2` and `fe2s2` need no download — their FCIDUMPs are committed under
+`algorithms/sbd/data/`. `fe4s4`'s is 9.6 MB and is fetched:
 
 ```bash
-python scripts/fetch_data.py --list
-python scripts/fetch_data.py fe4s4_kingston
+python scripts/fetch_data.py --list         # what exists, and what you already have
+python scripts/fetch_data.py fe4s4_fcidump  # 9.6 MB -> data/fcidump/ (gitignored)
+python scripts/fetch_data.py fe4s4_kingston # optional: the measured sample pool
+```
+
+`make data-fe4s4` is the same thing. Forget it and the run says so, with the command:
+
+```
+FCIDUMP not found for system 'fe4s4': …/data/fcidump/fcidump_Fe4S4_MO.txt
+
+This one is not committed (fcidump_Fe4S4_MO.txt is too large for git). Fetch it:
+    python scripts/fetch_data.py fe4s4_fcidump
 ```
 
 Downloads are SHA-256 verified, and an asset whose checksum is not yet recorded **refuses to
 download** rather than pulling an unverified binary onto a demo machine.
+
+The verification is load-bearing rather than decorative. Every registry entry pins the
+SHA-256 of the file its reference energies came from, because a FCIDUMP header
+(`NORB=36, NELEC=54, MS2=0`) does not identify the integrals underneath it — two Fe4S4 files
+with that exact header exist, and only one produced the published numbers. Against the other,
+SQD converges to a plausible energy that matches nothing, and nothing looks broken. See
+[`data/README.md`](https://github.com/qiskit-community/qcsc-prefect/blob/main/tutorials/qdc2026_qcsc/data/README.md)
+for the escape hatch when a mismatch is intentional.
 
 With `--counts` omitted, runs use synthetic bitstrings at the correct α/β Hamming weights.
 That exercises the whole pipeline and **will not reproduce any published energy**. Every
@@ -157,6 +174,8 @@ one.
 | `fatal error: 'omp.h' file not found` (macOS) | Apple clang has no OpenMP | `brew install libomp` |
 | `fatal error: 'mpi.h' file not found` | no MPI development headers | `brew install open-mpi` / `apt install libopenmpi-dev` |
 | abort inside `MPI_Init` at run time | mpi4py and sbd-eigensolver linked different MPIs | rebuild mpi4py from source (above) |
+| `FCIDUMP not found for system 'fe4s4'` | it is fetched, not committed | `python scripts/fetch_data.py fe4s4_fcidump` |
+| `FCIDUMP checksum mismatch` | the file is not the one the references came from | re-fetch with `--force`; read what the error names |
 | `Failed to open FCIDUMP` on some ranks only | the FCIDUMP is not on a shared filesystem | see [HPC setup](qdc2026_setup_hpc.md) |
 | `fe4s4` exhausts memory in Phase 1 | working as intended | that is the motivation for Phase 2 |
 
