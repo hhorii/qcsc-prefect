@@ -59,6 +59,11 @@ nav:
   - Overview:
       - Home: index.md
       - Architecture: concept.md
+  - QDC 2026 Session:
+      - Overview: tutorials/qdc2026_overview.md
+      - Laptop Setup: tutorials/qdc2026_setup_laptop.md
+      - "HPC Setup (Phases 2 & 3)": tutorials/qdc2026_setup_hpc.md
+      - Expected Results: tutorials/qdc2026_expected_results.md
   - Tutorials:
       - Miyabi Workflow: tutorials/create_qcsc_workflow_for_miyabi.md
       - Fugaku Workflow: tutorials/create_qcsc_workflow_for_fugaku.md

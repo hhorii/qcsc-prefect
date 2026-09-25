@@ -1,0 +1,77 @@
+### Phase 3 block definitions for the QDC 2026 QCSC session.
+###
+### Copy to blocks.toml, edit the [hpc] section for your allocation, then:
+###
+###     python phase3_orchestrate/create_blocks.py --config blocks.toml
+###
+### NO SECRETS IN THIS FILE. Credentials come from the environment only -- IBM_API_KEY,
+### IBM_CRN, IBM_BACKEND, and whatever SSH configuration your target needs. blocks.toml is
+### gitignored; blocks.example.toml (this file) is committed and must stay secret-free.
+
+# --------------------------------------------------------------------------------------
+# What to run. `executable_key` is looked up in [hpc].executable_map below; the value there
+# is the path, on the target system, of a launcher that invokes phase2_scaleout/run_mpi.py.
+# --------------------------------------------------------------------------------------
+[command]
+name = "cmd-qdc26-sqd"
+executable_key = "qdc26_sqd"
+description = "SQD on an Fe-S active space via sbd-eigensolver (Phase 2 payload)"
+# Arguments every submission gets. Per-run arguments (--system, --max_iterations, ...) are
+# appended by flow.py, so they stay visible in the flow run rather than buried in a block.
+default_args = ["--solver", "sbd"]
+
+# --------------------------------------------------------------------------------------
+# How to run it. Sized for a Phase 2 Fe4S4 run; shrink for a rehearsal.
+#
+# num_nodes * mpiprocs must equal task_comm_size * adet_comm_size * bdet_comm_size, which
+# flow.py passes through as user args. The run aborts with a clear message if they disagree,
+# which is much better than the deadlock you get from guessing.
+# --------------------------------------------------------------------------------------
+[execution]
+name = "exec-qdc26-sqd"
+resource_class = "cpu"
+num_nodes = 4
+mpiprocs = 8
+ompthreads = 6
+walltime = "01:00:00"
+launcher = "mpirun"
+mpi_options = []
+modules = []
+pre_commands = []
+
+[execution.environments]
+# The FCIDUMP must be on a filesystem every rank can open -- every rank reads it directly,
+# so node-local /tmp fails on rank 1 and up.
+FE4S4_FCIDUMP = "/shared/qdc26/data/fcidump_Fe4S4_MO.txt"
+FE2S2_FCIDUMP = "/shared/qdc26/data/fe2s2_40q.fcidump"
+OMP_NUM_THREADS = "6"
+
+# --------------------------------------------------------------------------------------
+# Where to run it. hpc_target is one of: local, slurm, fugaku, miyabi.
+#
+# Switching this one value is the entire Phase 3 demo: BackendV2 (local) -> Slurm (QRMI)
+# -> System API (Fugaku / Miyabi). Nothing in the payload changes.
+# --------------------------------------------------------------------------------------
+[hpc]
+name = "hpc-qdc26"
+hpc_target = "slurm"
+queue_cpu = "cpu"
+queue_gpu = "gpu"
+project_cpu = ""
+project_gpu = ""
+
+[hpc.executable_map]
+qdc26_sqd = "/shared/qdc26/bin/run_sqd.sh"
+
+# Slurm-only fields; ignored by the other targets.
+[hpc.slurm]
+ntasks = 32
+memory = "64G"
+gres = ""
+
+# Fugaku-only fields; ignored by the other targets.
+[hpc.fugaku]
+gfscache = ""
+spack_modules = []
+mpi_options_for_pjm = []
+pjm_resources = []

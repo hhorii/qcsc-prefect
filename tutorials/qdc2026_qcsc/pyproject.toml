@@ -1,0 +1,108 @@
+# QDC 2026 QCSC session tutorial.
+#
+# Deliberately NOT a member of the root uv/poetry/hatch workspace: attendees install this
+# directory alone, on a laptop, without pulling in the HPC adapter packages. The precedent
+# is algorithms/sbd/, which is also a standalone pyproject inside this repo.
+#
+# The four extras are install *tiers*, ordered by what they demand of the machine:
+#
+#   [phase1]      wheels only.  no compiler, no MPI.            <- the fallback path
+#   [phase1-sbd]  compiles.     needs system MPI + OpenMP.
+#   [phase2]      same prerequisites as phase1-sbd.
+#   [phase3]      wheels only.  submits work, does not compute.
+#
+# Native Windows is not supported at any tier: pyscf publishes no Windows wheel and is not
+# pure Python, ffsim likewise, and sbd-eigensolver has no Windows branch in its setup.py.
+# Use WSL2 and follow the Linux instructions -- see docs/tutorials/qdc2026_setup_laptop.md.
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qdc26-qcsc"
+version = "0.1.0"
+description = "QDC 2026 QCSC session tutorial: one SQD workload, three execution backends"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Hiroshi Horii" },
+    { name = "Seelam" },
+    { name = "Borja" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    # Matches sbd-eigensolver's own classifiers. Windows users go through WSL2.
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+]
+dependencies = [
+    "numpy>=1.24",
+    "qiskit>=1.2",
+]
+
+[project.optional-dependencies]
+# --- Tier 1: laptop, no build toolchain ------------------------------------------------
+# pyscf and (transitively) its wheels exist for macosx_arm64 and manylinux_x86_64;
+# qiskit-addon-sqd is pure Python. Nothing here compiles.
+phase1 = [
+    "pyscf>=2.9",
+    "qiskit-addon-sqd>=0.13.1",
+]
+
+# --- Tier 2: laptop + the real eigensolver, single rank --------------------------------
+# sbd-eigensolver ships an sdist only, so this tier compiles on the user's machine and
+# needs: a C++17 compiler, a system MPI (mpi.h + the same MPI mpi4py links against), and
+# OpenMP. macOS: `brew install libomp open-mpi`. Linux/WSL2: `apt install libopenmpi-dev
+# libomp-dev`. Apple clang has no OpenMP of its own, and with no OpenBLAS present the
+# build falls back to Accelerate/vecLib for BLAS/LAPACK.
+phase1-sbd = [
+    "qdc26-qcsc[phase1]",
+    "mpi4py>=3.1",
+    "sbd-eigensolver>=1.6.1",
+]
+
+# --- Tier 3: multi-rank / multi-node ---------------------------------------------------
+# Same prerequisites as tier 2; the difference is mpirun and the node count, not the
+# dependency set. Named separately so the docs and check_env can talk about it.
+phase2 = [
+    "qdc26-qcsc[phase1-sbd]",
+]
+
+# --- Tier 4: orchestration -------------------------------------------------------------
+# Runs on the laptop and submits elsewhere, so it needs no compiler and no MPI. It does
+# not import qdc26_qcsc.workload locally.
+phase3 = [
+    "prefect>=3.0",
+    "prefect-qiskit",
+    "qcsc-prefect",
+]
+
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[project.urls]
+Documentation = "https://qiskit-community.github.io/qcsc-prefect/"
+Source = "https://github.com/qiskit-community/qcsc-prefect"
+
+# Local development against this checkout rather than the published wheel. Mirrors the
+# [tool.uv.sources] pattern in algorithms/sbd/pyproject.toml.
+[tool.uv.sources]
+qcsc-prefect = { path = "../../packages/qcsc-prefect", editable = true }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

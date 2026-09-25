@@ -1,0 +1,60 @@
+#!/bin/bash
+#PJM -L "node=4"
+#PJM -L "elapse=01:00:00"
+#PJM -L "rscgrp=small"
+#PJM --mpi "max-proc-per-node=8"
+#PJM -g "GROUP_ID_HERE"
+#PJM -x PJM_LLIO_GFSCACHE=/vol0004
+#PJM -s
+#PJM -o runs/pjsub-%j.out
+#PJM -e runs/pjsub-%j.err
+#
+# Phase 2 on a Fujitsu-scheduler system (Fugaku, Miyabi).
+#
+#     pjsub phase2_scaleout/submit.pjsub
+#     SYSTEM=fe4s4 pjsub phase2_scaleout/submit.pjsub
+#
+# Set -g to your group/project before submitting; Fugaku rejects a job without one.
+# The GFSCACHE line is Fugaku-specific and tells LLIO which global filesystem the job
+# reads -- drop it on Miyabi.
+#
+# The A64FX/ARM situation is worth knowing before you plan a live demo: neither pyscf nor
+# sbd-eigensolver publishes an aarch64 wheel usable here, so the venv has to be built on
+# the login node against the site's own MPI and BLAS. That is a one-off setup cost, not
+# something to do on stage. See docs/tutorials/qdc2026_setup_hpc.md and the repo's
+# existing howto/howto_setup_python_env_fugaku.md.
+
+set -euo pipefail
+
+SYSTEM=${SYSTEM:-fe4s4}
+NODES=${NODES:-4}
+PROCS_PER_NODE=${PROCS_PER_NODE:-8}
+RANKS=$((NODES * PROCS_PER_NODE))
+TUTORIAL_DIR=${TUTORIAL_DIR:-$PWD}
+VENV=${VENV:-$TUTORIAL_DIR/.venv}
+
+TASK_COMM=${TASK_COMM:-1}
+BDET_COMM=${BDET_COMM:-1}
+ADET_COMM=${ADET_COMM:-$((RANKS / (TASK_COMM * BDET_COMM)))}
+
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-6}
+
+# Shared filesystem only: every rank opens the FCIDUMP directly.
+# export FE4S4_FCIDUMP=/vol0004/data/qdc26/fcidump_Fe4S4_MO.txt
+
+cd "$TUTORIAL_DIR"
+# shellcheck disable=SC1091
+source "$VENV/bin/activate"
+
+echo "ranks=$RANKS grid=${TASK_COMM}x${ADET_COMM}x${BDET_COMM} system=$SYSTEM"
+
+mkdir -p runs
+
+mpiexec -n "$RANKS" python phase2_scaleout/run_mpi.py \
+    --system "$SYSTEM" \
+    --solver sbd \
+    --task_comm_size "$TASK_COMM" \
+    --adet_comm_size "$ADET_COMM" \
+    --bdet_comm_size "$BDET_COMM" \
+    --report "runs/phase2_${SYSTEM}_n${RANKS}_${PJM_JOBID:-manual}.json" \
+    "$@"

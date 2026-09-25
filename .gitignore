@@ -215,3 +215,11 @@ algorithms/sbd/native/*.o
 algorithms/sbd/native/sbd/
 .DS_Store
 .vscode/sftp.json
+
+# QDC 2026 tutorial (tutorials/qdc2026_qcsc/): run outputs, fetched data, generated
+# reference energies, and the Prefect block config that carries site-specific paths.
+# blocks.example.toml is committed and must stay secret-free; blocks.toml is not.
+tutorials/qdc2026_qcsc/runs/
+tutorials/qdc2026_qcsc/data/samples/
+tutorials/qdc2026_qcsc/data/refs_*.json
+tutorials/qdc2026_qcsc/phase3_orchestrate/blocks.toml
