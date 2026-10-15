@@ -12,7 +12,13 @@ from pathlib import Path
 
 from .closed_loop import ClosedLoopResult
 
-__all__ = ["environment_info", "iteration_table", "save_report", "plot_trajectory"]
+__all__ = [
+    "environment_info",
+    "iteration_table",
+    "recovery_table",
+    "save_report",
+    "plot_trajectory",
+]
 
 _TRACKED_PACKAGES = (
     "numpy",
@@ -83,6 +89,31 @@ def iteration_table(result: ClosedLoopResult) -> str:
         tail.append(f"best SQD   = {result.best_energy:.8f}")
     tail.append(result.stop_reason)
     return "\n".join(lines + tail)
+
+
+def recovery_table(result: ClosedLoopResult) -> str:
+    """Per-batch detail of the inner recovery loop, one row per pass.
+
+    ``spread`` is the gap between the worst and the best batch of that pass: it
+    says how much the choice of subspace was worth, and so whether raising
+    ``n_batches`` would buy anything.
+    """
+    header = (
+        f"{'it':>3} {'cr':>3} {'best':>5} {'E_best':>15} {'spread':>10} "
+        f"{'dim':>12} {'kept':>8} {'carry':>7} {'S^2':>7} {'time[s]':>8}"
+    )
+    lines = [header, "-" * len(header)]
+    for record in result.records:
+        for r in record.recovery:
+            spread = max(r.batch_energies) - r.energy
+            lines.append(
+                f"{record.iteration:>3} {r.recovery_iteration:>3} "
+                f"{r.best_batch + 1:>2}/{len(r.batch_energies):<2} "
+                f"{r.energy:>15.8f} {spread:>10.2e} {r.subspace_dim:>12,} "
+                f"{r.num_unique_strings:>8,} {r.num_carryover:>7,} "
+                f"{r.spin_square:>7.3f} {r.wall_time:>8.1f}"
+            )
+    return "\n".join(lines)
 
 
 def save_report(result: ClosedLoopResult, path: str | Path) -> Path:

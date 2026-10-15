@@ -1,9 +1,9 @@
 """Build the LUCJ circuit and sample bitstrings from it.
 
-Phase 1 runs entirely locally: the LUCJ circuit is simulated *exactly* with
+This variant runs entirely locally: the LUCJ circuit is simulated *exactly* with
 ffsim in the fixed-particle-number subspace and sampled from the resulting
 statevector.  No hardware, no transpilation, no reset mitigation -- those enter
-in Phases 2/3.  The circuit itself is built exactly as in
+in the mpi4py and prefect variants.  The circuit itself is built exactly as in
 ``algorithms/sbd/sbd/lucj.py`` so that the later phases can reuse it verbatim.
 
 The ``uniform`` sampler draws Hamming-weight-random bitstrings instead.  It is

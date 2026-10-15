@@ -6,7 +6,7 @@ two_body_tensor, norb, nelec, ...)`` signature and return
 which one is in use:
 
 * ``"sbd"``   -- ``sbd-eigensolver`` (TPB Davidson, MPI/OpenMP).  This is what
-  Phases 2/3 run at scale.  No prebuilt wheels: it needs MPI, BLAS and OpenMP
+  the mpi4py and prefect variants run at scale.  No prebuilt wheels: it needs MPI, BLAS and OpenMP
   at build time (see the README).
 * ``"pyscf"`` -- ``qiskit_addon_sqd.fermion.solve_sci_batch``, i.e. PySCF's
   ``selected_ci``.  Always available, and the default for the tutorial.
@@ -26,7 +26,13 @@ import numpy as np
 
 from .hamiltonian import Hamiltonian
 
-__all__ = ["DiagonalizationResult", "available_solvers", "diagonalize"]
+__all__ = [
+    "DiagonalizationResult",
+    "available_solvers",
+    "diagonalize",
+    "diagonalize_batches",
+    "best_batch",
+]
 
 SOLVERS = ("pyscf", "sbd")
 
@@ -87,6 +93,69 @@ def _solve_batch(solver: str, **kwargs):
     raise ValueError(f"Unknown solver {solver!r} (expected one of {SOLVERS})")
 
 
+def diagonalize_batches(
+    ham: Hamiltonian,
+    batches,
+    *,
+    solver: str = "pyscf",
+    carryover_threshold: float = 1e-4,
+    spin_sq: float | None = None,
+    **solver_kwargs,
+) -> list[DiagonalizationResult]:
+    """Diagonalize ``ham`` in several determinant subspaces.
+
+    ``batches`` is a sequence of alpha CI-string arrays, one per batch; the
+    closed-shell assumption means the same set is used for both spins, so batch
+    ``i`` spans ``batches[i]`` x ``batches[i]``.
+
+    All batches go to the backend in a single ``solve_sci_batch`` call. PySCF
+    walks them sequentially; SBD distributes them over MPI ranks, which is the
+    whole reason the batch list is handed down rather than looped over here.
+    """
+    # Both backends must be handed the CI strings in ascending order.
+    # ``pyscf.fci.selected_ci.kernel_fixed_space`` addresses determinants by
+    # binary search and returns a silently wrong energy for an unsorted list --
+    # it is not even an upper bound (a shuffled full-CI space came out 60 mHa
+    # *below* the exact energy). SBD sorts internally, so sorting here makes the
+    # two backends agree. ``np.unique`` sorts and removes duplicates in one go.
+    sorted_batches = [np.unique(np.asarray(b, dtype=np.int64)) for b in batches]
+    if not sorted_batches:
+        raise ValueError("diagonalize_batches was given no batches")
+
+    results = _solve_batch(
+        solver,
+        ci_strings=[(b, b) for b in sorted_batches],
+        one_body_tensor=np.asarray(ham.one_body_tensor, dtype=float),
+        two_body_tensor=np.asarray(ham.two_body_tensor, dtype=float),
+        norb=ham.num_orbitals,
+        nelec=ham.num_electrons,
+        spin_sq=spin_sq,
+        **solver_kwargs,
+    )
+
+    out = []
+    for ci_strings, result in zip(sorted_batches, results):
+        sci_state = result.sci_state
+        occ_a, occ_b = sci_state.orbital_occupancies()
+        out.append(
+            DiagonalizationResult(
+                energy=float(result.energy) + float(ham.nuclear_repulsion_energy),
+                rdm1=np.asarray(sci_state.rdm(rank=1, spin_summed=True), dtype=float),
+                rdm2=np.asarray(sci_state.rdm(rank=2, spin_summed=True), dtype=float),
+                occupancies=(
+                    np.asarray(occ_a, dtype=float),
+                    np.asarray(occ_b, dtype=float),
+                ),
+                carryover=_significant_strings(
+                    sci_state, threshold=carryover_threshold
+                ),
+                subspace_dim=int(len(ci_strings) ** 2),
+                spin_square=float(sci_state.spin_square()),
+            )
+        )
+    return out
+
+
 def diagonalize(
     ham: Hamiltonian,
     ci_strings: np.ndarray,
@@ -98,41 +167,27 @@ def diagonalize(
 ) -> DiagonalizationResult:
     """Diagonalize ``ham`` in the subspace spanned by ``ci_strings`` x ``ci_strings``.
 
-    Closed shell only: the same CI-string set is used for both spins.
+    Convenience wrapper around :func:`diagonalize_batches` for a single batch.
     """
-    # Both backends must be handed the CI strings in ascending order.
-    # ``pyscf.fci.selected_ci.kernel_fixed_space`` addresses determinants by
-    # binary search and returns a silently wrong energy for an unsorted list --
-    # it is not even an upper bound (a shuffled full-CI space came out 60 mHa
-    # *below* the exact energy). SBD sorts internally, so sorting here makes the
-    # two backends agree. ``np.unique`` sorts and removes duplicates in one go.
-    ci_strings = np.unique(np.asarray(ci_strings, dtype=np.int64))
-    results = _solve_batch(
-        solver,
-        ci_strings=[(ci_strings, ci_strings)],
-        one_body_tensor=np.asarray(ham.one_body_tensor, dtype=float),
-        two_body_tensor=np.asarray(ham.two_body_tensor, dtype=float),
-        norb=ham.num_orbitals,
-        nelec=ham.num_electrons,
+    return diagonalize_batches(
+        ham,
+        [ci_strings],
+        solver=solver,
+        carryover_threshold=carryover_threshold,
         spin_sq=spin_sq,
         **solver_kwargs,
-    )
-    result = results[0]
-    sci_state = result.sci_state
+    )[0]
 
-    rdm1 = np.asarray(sci_state.rdm(rank=1, spin_summed=True), dtype=float)
-    rdm2 = np.asarray(sci_state.rdm(rank=2, spin_summed=True), dtype=float)
-    occ_a, occ_b = sci_state.orbital_occupancies()
 
-    return DiagonalizationResult(
-        energy=float(result.energy) + float(ham.nuclear_repulsion_energy),
-        rdm1=rdm1,
-        rdm2=rdm2,
-        occupancies=(np.asarray(occ_a, dtype=float), np.asarray(occ_b, dtype=float)),
-        carryover=_significant_strings(sci_state, threshold=carryover_threshold),
-        subspace_dim=int(len(ci_strings) ** 2),
-        spin_square=float(sci_state.spin_square()),
-    )
+def best_batch(results) -> tuple[int, DiagonalizationResult]:
+    """Index and result of the lowest-energy batch.
+
+    Every batch is a variational estimate in its own subspace, so the lowest
+    energy is the best one -- that is what makes "run several batches and keep
+    the best" a sound thing to do rather than cherry-picking noise.
+    """
+    index = int(min(range(len(results)), key=lambda i: results[i].energy))
+    return index, results[index]
 
 
 def _significant_strings(sci_state, *, threshold: float) -> np.ndarray:

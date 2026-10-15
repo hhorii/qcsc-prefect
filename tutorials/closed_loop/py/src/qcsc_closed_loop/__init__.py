@@ -1,4 +1,4 @@
-"""Phase-1 closed-loop SQD + orbital optimization tutorial.
+"""Closed-loop SQD + orbital optimization tutorial (single-process Python).
 
 See ``README.md``.  The loop itself is :func:`qcsc_closed_loop.run_closed_loop`.
 """

@@ -1,4 +1,4 @@
-"""Command-line entry point shared by ``phase1_baseline/run.py`` and the notebook."""
+"""Command-line entry point shared by ``run.py`` and the notebook."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from .closed_loop import LoopConfig, run_closed_loop
-from .report import iteration_table, save_report
+from .report import iteration_table, recovery_table, save_report
 from .systems import SYSTEMS, list_systems
 
 __all__ = ["build_parser", "main"]
@@ -15,8 +15,8 @@ __all__ = ["build_parser", "main"]
 def build_parser() -> argparse.ArgumentParser:
     defaults = LoopConfig()
     parser = argparse.ArgumentParser(
-        prog="phase1_closed_loop",
-        description="Phase-1 closed-loop SQD with orbital optimization (RHF).",
+        prog="closed_loop",
+        description="Closed-loop SQD with orbital optimization (RHF).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--system", default=defaults.system, choices=sorted(SYSTEMS))
@@ -26,7 +26,24 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--shots", type=int, default=defaults.shots)
     parser.add_argument("--subspace-dim", type=int, default=defaults.subspace_dim)
     parser.add_argument("--lucj-layers", type=int, default=defaults.n_lucj_layers)
-    parser.add_argument("--max-iterations", type=int, default=defaults.max_iterations)
+    parser.add_argument("--n-batches", type=int, default=defaults.n_batches)
+    parser.add_argument(
+        "--sampling-iterations",
+        type=int,
+        default=defaults.max_sampling_iterations,
+        help="outer loop: circuit evaluations",
+    )
+    parser.add_argument(
+        "--recovery-iterations",
+        type=int,
+        default=defaults.max_recovery_iterations,
+        help="inner loop: configuration-recovery passes per sample",
+    )
+    parser.add_argument(
+        "--recovery-energy-tol",
+        type=float,
+        default=defaults.recovery_energy_tol,
+    )
     parser.add_argument("--energy-tol", type=float, default=defaults.energy_tol)
     parser.add_argument("--grad-tol", type=float, default=defaults.grad_tol)
     parser.add_argument("--trust-radius", type=float, default=defaults.trust_radius)
@@ -64,7 +81,10 @@ def main(argv: list[str] | None = None) -> int:
         shots=args.shots,
         subspace_dim=args.subspace_dim,
         n_lucj_layers=args.lucj_layers,
-        max_iterations=args.max_iterations,
+        n_batches=args.n_batches,
+        max_sampling_iterations=args.sampling_iterations,
+        max_recovery_iterations=args.recovery_iterations,
+        recovery_energy_tol=args.recovery_energy_tol,
         energy_tol=args.energy_tol,
         grad_tol=args.grad_tol,
         trust_radius=args.trust_radius,
@@ -81,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     result = run_closed_loop(config)
     print()
     print(iteration_table(result))
+    print()
+    print(recovery_table(result))
     if args.report:
         path = save_report(result, args.report)
         print(f"\nreport written to {path}")

@@ -1,4 +1,4 @@
-"""Registry of molecular systems used by the Phase-1 closed-loop tutorial.
+"""Registry of molecular systems used by the closed-loop tutorials.
 
 A *system* is just a FCIDUMP file plus the metadata we need to size the run
 (number of orbitals/electrons) and to judge the result (reference energies).
@@ -26,8 +26,13 @@ def repo_root(start: Path | None = None) -> Path:
 
 
 def tutorial_root() -> Path:
-    """Directory of this tutorial (``tutorials/fe2s2_closed_loop``)."""
+    """Directory of this variant (``tutorials/closed_loop/py``)."""
     return Path(__file__).resolve().parents[2]
+
+
+def shared_data_root() -> Path:
+    """``tutorials/closed_loop/data``, shared by the py/mpi4py/prefect variants."""
+    return tutorial_root().parent / "data"
 
 
 @dataclass(frozen=True)
@@ -41,7 +46,7 @@ class System:
     ms2: int = 0
     #: FCIDUMP location, relative to the repository root ...
     fcidump_relpath: str | None = None
-    #: ... or relative to this tutorial directory (for generated files).
+    #: ... or relative to the shared tutorial data directory.
     fcidump_tutorial_relpath: str | None = None
     #: Known reference energies in Hartree (e.g. ``{"rhf": ..., "fci": ...}``).
     references: dict[str, float] = field(default_factory=dict)
@@ -87,7 +92,7 @@ class System:
         if self.fcidump_relpath is not None:
             return repo_root() / self.fcidump_relpath
         if self.fcidump_tutorial_relpath is not None:
-            return tutorial_root() / self.fcidump_tutorial_relpath
+            return shared_data_root() / self.fcidump_tutorial_relpath
         raise ValueError(f"System {self.name!r} declares no FCIDUMP path")
 
     def summary(self) -> str:
@@ -108,7 +113,7 @@ SYSTEMS: dict[str, System] = {
         description="N2 at equilibrium, (10e,10o) active space -- the default tutorial system",
         norb=10,
         nelec=10,
-        fcidump_tutorial_relpath="data/n2_10o.fcidump",
+        fcidump_tutorial_relpath="n2_10o.fcidump",
         references={
             # RHF/cc-pVDZ in the full basis, and the exact solution inside this
             # active space.  "casci" is the floor for this tutorial: orbital
@@ -118,7 +123,7 @@ SYSTEMS: dict[str, System] = {
             "rhf": -108.95415531,
             "casci": -109.04801890,
         },
-        notes="Tracked in data/; regenerate with `python scripts/build_n2_fcidump.py`.",
+        notes="Tracked in ../data/; regenerate with `python scripts/build_n2_fcidump.py`.",
     ),
     "fe2s2": System(
         name="fe2s2",

@@ -1,4 +1,4 @@
-"""End-to-end tests for the Phase-1 closed loop (small N2 active space)."""
+"""End-to-end tests for the closed loop (small N2 active space)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import pytest
 
 from qcsc_closed_loop.closed_loop import LoopConfig, run_closed_loop
 from qcsc_closed_loop.hamiltonian import load_hamiltonian, refresh_ccsd
-from qcsc_closed_loop.recovery import subsample_closed_shell
-from qcsc_closed_loop.report import iteration_table, save_report
+from qcsc_closed_loop.recovery import subsample_batches, subsample_closed_shell
+from qcsc_closed_loop.report import iteration_table, recovery_table, save_report
 from qcsc_closed_loop.systems import get_system
 
 N2 = get_system("n2")
@@ -100,7 +100,9 @@ def test_closed_loop_runs_and_improves_on_hartree_fock(tmp_path):
         sampler="ffsim",
         shots=5_000,
         subspace_dim=900,
-        max_iterations=2,
+        max_sampling_iterations=2,
+        max_recovery_iterations=2,
+        n_batches=2,
         verbose=False,
     )
     result = run_closed_loop(config)
@@ -125,6 +127,19 @@ def test_closed_loop_runs_and_improves_on_hartree_fock(tmp_path):
     assert set(payload) >= {"config", "system", "hf_energy", "best_energy", "references"}
     assert "E_rediag" in iteration_table(result)
 
+    # The nested loop must be visible in both the records and the tables.
+    for record in result.records:
+        assert 1 <= len(record.recovery) <= config.max_recovery_iterations
+        for pass_ in record.recovery:
+            assert len(pass_.batch_energies) == config.n_batches
+            # The kept batch is the lowest-energy one, by definition.
+            assert pass_.energy == min(pass_.batch_energies)
+            assert pass_.batch_energies[pass_.best_batch] == pass_.energy
+        # ``energy_diag`` is the best pass, which need not be the last one.
+        assert record.energy_diag == min(p.energy for p in record.recovery)
+    assert "E_best" in recovery_table(result)
+    assert payload["iterations"][0]["recovery"][0]["batch_energies"]
+
 
 @requires_n2
 def test_orbital_optimization_lowers_the_energy_of_a_fixed_subspace():
@@ -135,7 +150,7 @@ def test_orbital_optimization_lowers_the_energy_of_a_fixed_subspace():
         sampler="ffsim",
         shots=5_000,
         subspace_dim=400,  # small enough that OO has something to gain
-        max_iterations=1,
+        max_sampling_iterations=1,
         verbose=False,
     )
     result = run_closed_loop(config)
@@ -152,7 +167,7 @@ def test_uniform_sampler_path_runs_without_ccsd():
         sampler="uniform",
         shots=5_000,
         subspace_dim=400,
-        max_iterations=1,
+        max_sampling_iterations=1,
         verbose=False,
     )
     result = run_closed_loop(config)
@@ -217,3 +232,50 @@ def test_full_ci_space_reproduces_the_casci_reference():
     # diagonalize() already adds the nuclear repulsion / frozen-core energy.
     result = diagonalize(ham, full, solver="pyscf")
     assert result.energy == pytest.approx(N2.references["casci"], abs=1e-7)
+
+
+def test_subsample_batches_draws_independent_subspaces():
+    norb, num_elec_a, n_batches = 8, 4, 4
+    rng = np.random.default_rng(7)
+    rows = []
+    for _ in range(400):
+        row = np.zeros(2 * norb, dtype=bool)
+        row[rng.choice(norb, size=num_elec_a, replace=False)] = True
+        row[norb + rng.choice(norb, size=num_elec_a, replace=False)] = True
+        rows.append(row)
+    bitstrings = np.array(rows)
+    probabilities = np.full(len(rows), 1 / len(rows))
+    carryover = np.array([0b00001111], dtype=np.int64)
+
+    batches = subsample_batches(
+        bitstrings,
+        probabilities,
+        carryover=carryover,
+        subspace_dim=100,
+        norb=norb,
+        num_elec_a=num_elec_a,
+        n_batches=n_batches,
+        rng=rng,
+    )
+    assert len(batches) == n_batches
+    for batch in batches:
+        assert batch.dimension == 100
+        # HF is pinned first and the carryover string is always present.
+        assert batch.ci_strings[0] == 0b00001111
+        assert carryover[0] in batch.ci_strings
+    # The pool is much larger than the subspace, so the draws differ.
+    assert len({tuple(sorted(b.ci_strings.tolist())) for b in batches}) > 1
+
+
+def test_subsample_batches_rejects_a_nonpositive_batch_count():
+    with pytest.raises(ValueError, match="n_batches"):
+        subsample_batches(
+            np.zeros((1, 4), dtype=bool),
+            np.ones(1),
+            carryover=np.zeros(0, dtype=np.int64),
+            subspace_dim=1,
+            norb=2,
+            num_elec_a=1,
+            n_batches=0,
+            rng=np.random.default_rng(0),
+        )

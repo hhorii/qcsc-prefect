@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "qcsc-closed-loop-tutorial"
 version = "0.1.0"
-description = "Phase-1 tutorial: closed-loop SQD with orbital optimization (RHF)"
+description = "Closed-loop SQD with orbital optimization (RHF), single-process Python"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
@@ -17,9 +17,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Everything needed to run Phase 1 on a laptop or in Colab.
-phase1 = ["matplotlib>=3.8", "jupyter"]
-# The native eigensolver used by Phases 2/3. No wheels: needs MPI + BLAS +
+# Everything needed to run this variant on a laptop or in Colab.
+tutorial = ["matplotlib>=3.8", "jupyter"]
+# The native eigensolver the mpi4py variant builds on. No wheels: needs MPI + BLAS +
 # OpenMP at build time (on macOS also `brew install libomp open-mpi`).
 sbd = ["sbd-eigensolver>=1.6"]
 dev = ["pytest>=8.0"]

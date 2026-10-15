@@ -22,7 +22,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = ["Subspace", "recover_and_postselect", "subsample_closed_shell"]
+__all__ = [
+    "Subspace",
+    "recover_and_postselect",
+    "subsample_closed_shell",
+    "subsample_batches",
+]
 
 
 @dataclass(frozen=True)
@@ -154,3 +159,44 @@ def subsample_closed_shell(
         num_unique=num_unique,
         num_carryover=int(len(carryover)),
     )
+
+
+def subsample_batches(
+    bitstring_matrix: np.ndarray,
+    probabilities: np.ndarray,
+    *,
+    carryover: np.ndarray,
+    subspace_dim: int,
+    norb: int,
+    num_elec_a: int,
+    n_batches: int,
+    rng: np.random.Generator,
+) -> list[Subspace]:
+    """Draw ``n_batches`` independent subspaces from the same post-selected pool.
+
+    This is the canonical SQD batching pattern: every batch is an independent
+    draw, all of them are diagonalized, and the lowest energy wins. Each batch
+    is variational in its own subspace, so taking the minimum is sound -- more
+    batches simply means more chances that one of them captures the important
+    determinants.
+
+    The batches share the HF reference and the carryover strings by
+    construction; they differ in the new draws. If the pool is barely larger
+    than ``subspace_dim`` the draws exhaust it and the batches come out
+    identical -- harmless, but it means batching buys nothing until there are
+    more unique configurations than the subspace can hold.
+    """
+    if n_batches < 1:
+        raise ValueError(f"n_batches must be >= 1, got {n_batches}")
+    return [
+        subsample_closed_shell(
+            bitstring_matrix,
+            probabilities,
+            carryover=carryover,
+            subspace_dim=subspace_dim,
+            norb=norb,
+            num_elec_a=num_elec_a,
+            rng=rng,
+        )
+        for _ in range(n_batches)
+    ]

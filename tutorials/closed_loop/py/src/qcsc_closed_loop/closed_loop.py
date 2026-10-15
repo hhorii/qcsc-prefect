@@ -1,6 +1,6 @@
 """The closed loop: sample -> recover -> diagonalize -> optimize orbitals -> rotate.
 
-This is the Phase-1 simplification of ``algorithms/sbd/sbd/main.py``.  Two
+This is the simplified, single-process version of ``algorithms/sbd/sbd/main.py``.  Two
 differences from that flow:
 
 * **No LUCJ parameter optimization**, hence no walkers and no differential
@@ -8,20 +8,36 @@ differences from that flow:
 * **Orbital optimization instead**: every iteration ends by rotating the
   orbital basis to lower the energy of the RDMs we just measured.
 
-One iteration:
+The loop is doubly nested, exactly as standard SQD is::
 
-1. ``sample``    -- LUCJ circuit from ``t2``, simulated exactly with ffsim.
-2. ``recover``   -- configuration recovery with the previous iteration's
-   occupancies, then post-selection on Hamming weight.
-3. ``subsample`` -- build the determinant subspace (Hartree-Fock pinned at
-   index 0, carryover strings always kept).
-4. ``diag``      -- selected-CI ground state -> ``E_diag``, RDMs, occupancies.
-5. ``OO``        -- fixed-RDM orbital rotation ``U``.
-6. ``rotate``    -- rotate the integrals by ``U``, re-diagonalize the *same*
-   subspace in the new basis (``E_rediag``), and **accept the rotation only if
-   that energy actually improved**.  On acceptance the trust radius grows and
-   CCSD is re-run so the next circuit is seeded in the new basis; on rejection
-   the old basis is kept and the trust radius is halved.
+    for each sampling iteration:          # outer -- one circuit, one sample
+        sample the LUCJ circuit
+        for each recovery iteration:      # inner -- reuse that one sample
+            configuration recovery + post-selection with the current occupancies
+            subsample ``n_batches`` determinant subspaces
+            diagonalize all of them, keep the lowest energy
+            feed that batch's occupancies/carryover into the next recovery pass
+        orbital optimization on the best batch's RDMs, rotate, re-diagonalize
+
+The inner loop costs no new quantum samples: configuration recovery is a
+classical repair step whose quality depends on the orbital occupancies, and
+those improve with every diagonalization.  Iterating recovery on a *fixed*
+sample is therefore nearly free, and it recovers most of the energy.  Only the
+outer loop pays for a new circuit evaluation.
+
+**Why several batches.**  Each batch is an independent draw from the same
+post-selected pool, so each is variational in its own subspace and the lowest
+energy is simply the best estimate -- not cherry-picked noise.  More batches
+means more chances that one subspace captures the important determinants.  Here
+they are diagonalized in one solver call; PySCF walks them sequentially, and
+the mpi4py variant of this tutorial spreads them over ranks.  That is why the
+batch list is handed to the solver instead of being looped over here.
+
+**Why orbital optimization only in the outer loop.**  A rotation changes what
+an orbital occupancy *means*, which would invalidate the occupancies and
+carryover determinants the recovery loop is busy accumulating.  Holding the
+basis fixed for the whole inner loop keeps that bookkeeping consistent; the
+rotation happens once the recovery loop has settled.
 
 ``E_rediag`` is the energy we quote: the fixed-RDM objective value ``E_oo`` is
 not variational and can dip below the true energy, whereas re-diagonalizing in
@@ -46,12 +62,18 @@ import numpy as np
 
 from .hamiltonian import Hamiltonian, load_hamiltonian, refresh_ccsd
 from .orbital_opt import optimize_orbitals, rotate_hamiltonian
-from .recovery import recover_and_postselect, subsample_closed_shell
+from .recovery import recover_and_postselect, subsample_batches
 from .sampling import sample_bitstrings, statevector_bytes
-from .solver import diagonalize
+from .solver import best_batch, diagonalize, diagonalize_batches
 from .systems import System, get_system
 
-__all__ = ["LoopConfig", "IterationRecord", "ClosedLoopResult", "run_closed_loop"]
+__all__ = [
+    "LoopConfig",
+    "RecoveryRecord",
+    "IterationRecord",
+    "ClosedLoopResult",
+    "run_closed_loop",
+]
 
 
 @dataclass
@@ -64,8 +86,15 @@ class LoopConfig:
     shots: int = 100_000
     subspace_dim: int = 10_000
     n_lucj_layers: int = 2
-    max_iterations: int = 5
+    #: Independent subspaces drawn per recovery pass; the lowest energy wins.
+    n_batches: int = 3
+    #: Outer loop: how many times the circuit is sampled.
+    max_sampling_iterations: int = 5
+    #: Inner loop: configuration-recovery passes over one sample.
+    max_recovery_iterations: int = 3
     energy_tol: float = 1e-5
+    #: Inner loop stops once the best-batch energy moves less than this.
+    recovery_energy_tol: float = 1e-5
     grad_tol: float = 1e-3
     trust_radius: float = 0.2
     #: Trust radius is never grown beyond this on an accepted step.
@@ -80,10 +109,24 @@ class LoopConfig:
 
     def banner(self) -> str:
         groups = {
-            "SQD": ["sampler", "shots", "subspace_dim", "n_lucj_layers", "carryover_threshold"],
+            "SQD": [
+                "sampler",
+                "shots",
+                "subspace_dim",
+                "n_batches",
+                "n_lucj_layers",
+                "carryover_threshold",
+            ],
             "solver": ["solver"],
             "OO": ["orbital_opt", "trust_radius", "trust_radius_max", "refresh_cc"],
-            "loop": ["max_iterations", "energy_tol", "grad_tol", "seed"],
+            "loop": [
+                "max_sampling_iterations",
+                "max_recovery_iterations",
+                "energy_tol",
+                "recovery_energy_tol",
+                "grad_tol",
+                "seed",
+            ],
         }
         lines = [f"system: {self.system}"]
         for group, keys in groups.items():
@@ -93,11 +136,32 @@ class LoopConfig:
 
 
 @dataclass
+class RecoveryRecord:
+    """One pass of the inner configuration-recovery loop."""
+
+    recovery_iteration: int
+    #: Energy of every batch, in the order they were drawn.
+    batch_energies: list[float]
+    #: Index of the batch that was kept.
+    best_batch: int
+    #: Energy of that batch -- the best variational estimate of this pass.
+    energy: float
+    subspace_dim: int
+    num_postselected: int
+    num_unique_strings: int
+    num_carryover: int
+    spin_square: float
+    wall_time: float
+
+
+@dataclass
 class IterationRecord:
-    """One row of the energy trajectory."""
+    """One row of the energy trajectory: one outer (sampling) iteration."""
 
     iteration: int
-    #: Energy from the diagonalization, before the orbital rotation.
+    #: Every pass of the inner recovery loop for this sample.
+    recovery: list[RecoveryRecord]
+    #: Best energy the recovery loop reached, before the orbital rotation.
     energy_diag: float
     #: Fixed-RDM objective after the rotation -- diagnostic only, not variational.
     energy_oo_model: float
@@ -165,7 +229,7 @@ def run_closed_loop(
     hamiltonian: Hamiltonian | None = None,
     log=print,
 ) -> ClosedLoopResult:
-    """Run the closed loop described in the module docstring."""
+    """Run the nested closed loop described in the module docstring."""
     system = get_system(config.system)
     emit = log if config.verbose else (lambda *_a, **_k: None)
 
@@ -207,10 +271,10 @@ def run_closed_loop(
     previous_energy: float | None = None
     trust_radius = config.trust_radius
 
-    for iteration in range(config.max_iterations):
+    for iteration in range(config.max_sampling_iterations):
         t_iter = time.perf_counter()
 
-        # 1. sample
+        # ---- outer step 1: sample the circuit once ----------------------
         bit_array = sample_bitstrings(
             ham,
             shots=config.shots,
@@ -219,35 +283,91 @@ def run_closed_loop(
             seed=rng,
         )
 
-        # 2. recover + post-select
-        bitstrings, probabilities = recover_and_postselect(
-            bit_array,
-            num_elec_a=system.nelec_a,
-            num_elec_b=system.nelec_b,
-            avg_occupancies=occupancies,
-            rng=rng,
-        )
+        # ---- inner loop: configuration recovery over that one sample -----
+        # ``occ_inner``/``carry_inner`` is the state the recovery loop
+        # improves; the outer loop's values are only the starting point.
+        occ_inner, carry_inner = occupancies, carryover
+        recovery_records: list[RecoveryRecord] = []
+        # The recovery loop is not monotone -- a later pass can land on a worse
+        # subspace -- so keep the best pass rather than the last one.  Every
+        # pass is variational, so "best" means "lowest".
+        subspace = diag = None
+        previous_recovery_energy: float | None = None
 
-        # 3. subsample into a determinant subspace
-        subspace = subsample_closed_shell(
-            bitstrings,
-            probabilities,
-            carryover=carryover,
-            subspace_dim=config.subspace_dim,
-            norb=system.norb,
-            num_elec_a=system.nelec_a,
-            rng=rng,
-        )
+        for recovery_iteration in range(config.max_recovery_iterations):
+            t_rec = time.perf_counter()
 
-        # 4. diagonalize
-        diag = diagonalize(
-            ham,
-            subspace.ci_strings,
-            solver=config.solver,
-            carryover_threshold=config.carryover_threshold,
-        )
+            # 2. recover + post-select
+            bitstrings, probabilities = recover_and_postselect(
+                bit_array,
+                num_elec_a=system.nelec_a,
+                num_elec_b=system.nelec_b,
+                avg_occupancies=occ_inner,
+                rng=rng,
+            )
 
-        # 5./6. orbital optimization, rotation, and an honest re-diagonalization
+            # 3. subsample into several independent determinant subspaces
+            batches = subsample_batches(
+                bitstrings,
+                probabilities,
+                carryover=carry_inner,
+                subspace_dim=config.subspace_dim,
+                norb=system.norb,
+                num_elec_a=system.nelec_a,
+                n_batches=config.n_batches,
+                rng=rng,
+            )
+
+            # 4. diagonalize every batch, keep the lowest energy
+            diag_results = diagonalize_batches(
+                ham,
+                [batch.ci_strings for batch in batches],
+                solver=config.solver,
+                carryover_threshold=config.carryover_threshold,
+            )
+            index, pass_diag = best_batch(diag_results)
+            pass_subspace = batches[index]
+
+            # The winner's occupancies and carryover drive the next pass.
+            occ_inner, carry_inner = pass_diag.occupancies, pass_diag.carryover
+            if diag is None or pass_diag.energy < diag.energy:
+                subspace, diag = pass_subspace, pass_diag
+
+            recovery_records.append(
+                RecoveryRecord(
+                    recovery_iteration=recovery_iteration,
+                    batch_energies=[float(r.energy) for r in diag_results],
+                    best_batch=index,
+                    energy=float(pass_diag.energy),
+                    subspace_dim=pass_subspace.dimension,
+                    num_postselected=pass_subspace.num_postselected,
+                    num_unique_strings=pass_subspace.num_unique,
+                    num_carryover=pass_subspace.num_carryover,
+                    spin_square=float(pass_diag.spin_square),
+                    wall_time=time.perf_counter() - t_rec,
+                )
+            )
+            spread = max(r.energy for r in diag_results) - pass_diag.energy
+            emit(
+                f"[{iteration:>3}.{recovery_iteration}] "
+                f"E_best = {pass_diag.energy:.8f}  "
+                f"batch {index + 1}/{len(batches)}  "
+                f"spread = {spread:.2e}  "
+                f"dim = {pass_subspace.dimension:,}"
+            )
+
+            moved = (
+                None
+                if previous_recovery_energy is None
+                else abs(pass_diag.energy - previous_recovery_energy)
+            )
+            previous_recovery_energy = pass_diag.energy
+            if moved is not None and moved < config.recovery_energy_tol:
+                break
+
+        assert diag is not None and subspace is not None
+
+        # ---- outer step 2: orbital optimization on the best batch's RDMs -
         accepted = False
         trust_used = trust_radius
         if config.orbital_opt:
@@ -290,6 +410,7 @@ def run_closed_loop(
 
         record = IterationRecord(
             iteration=iteration,
+            recovery=recovery_records,
             energy_diag=diag.energy,
             energy_oo_model=energy_oo_model,
             energy_rediag=rediag.energy,
@@ -310,6 +431,7 @@ def run_closed_loop(
             f"E_rediag = {record.energy_rediag:.8f}  "
             f"|grad| = {record.oo_grad_norm:.2e}  "
             f"{'OO+' if record.oo_accepted else 'OO-'}  "
+            f"CR x {len(recovery_records)}  "
             f"dim = {record.subspace_dim:,}  "
             f"{record.wall_time:.1f}s"
         )
@@ -333,7 +455,10 @@ def run_closed_loop(
             )
             break
     else:
-        result.stop_reason = f"reached max_iterations = {config.max_iterations}"
+        result.stop_reason = (
+            f"reached max_sampling_iterations = "
+            f"{config.max_sampling_iterations}"
+        )
 
     result.best_energy = min(result.energy_trajectory()) if result.records else None
     result.total_wall_time = time.perf_counter() - t_start

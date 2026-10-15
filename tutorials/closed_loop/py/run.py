@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""Phase-1 entry point.
+"""Entry point for the single-process closed loop.
 
-    python phase1_baseline/run.py --system n2 --max-iterations 5 --report runs/n2.json
+    python run.py --system n2 --sampling-iterations 5 --report runs/n2.json
 
 Everything of substance lives in ``src/qcsc_closed_loop``; this wrapper only
 puts that directory on ``sys.path`` so the tutorial runs from a fresh checkout
