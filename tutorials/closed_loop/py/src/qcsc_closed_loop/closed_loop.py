@@ -39,6 +39,11 @@ carryover determinants the recovery loop is busy accumulating.  Holding the
 basis fixed for the whole inner loop keeps that bookkeeping consistent; the
 rotation happens once the recovery loop has settled.
 
+Two other placements are possible -- before the first sampling (a CCSD-RDM warm
+start) and once per recovery pass -- and both are written out as commented code
+in ``notebooks/closed_loop.ipynb``, under "Where else could orbital
+optimization go?", with the measured comparison.
+
 ``E_rediag`` is the energy we quote: the fixed-RDM objective value ``E_oo`` is
 not variational and can dip below the true energy, whereas re-diagonalizing in
 the rotated basis is an honest variational estimate.
