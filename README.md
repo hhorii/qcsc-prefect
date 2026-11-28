@@ -3,18 +3,12 @@
 This repository provides a modular workspace for portable HPC workflow orchestration with Prefect.
 It is designed so the same workflow code can run across multiple HPC systems by switching profile blocks.
 
-The workspace is organized into core packages, optional integrations, and a PyPI meta-package:
+The workspace is organized into toolkit packages published on PyPI, reference workflows, and examples:
 
 ```
 qcsc-prefect/
-├── docs
-│   └── concept.md
-├── examples
-│   ├── fugaku_prefect_hello_demo
-│   ├── prefect_bitcount_demo
-│   └── miyabi_prefect_hello_demo
-├── packages
-│   ├── qcsc-prefect
+├── packages               toolkit, published on PyPI
+│   ├── qcsc-prefect       meta-package
 │   ├── qcsc-prefect-core
 │   ├── qcsc-prefect-blocks
 │   ├── qcsc-prefect-adapters
@@ -23,9 +17,38 @@ qcsc-prefect/
 │   ├── qcsc-prefect-dice
 │   ├── qcsc-prefect-fulqrum
 │   └── qcsc-prefect-sbd
-├── pyproject.toml
-└── .pre-commit-config.yaml
+├── algorithms             reference workflows, not published
+│   ├── qcsc_workflow_utility
+│   ├── sqd
+│   ├── skqd
+│   ├── sqd_de
+│   └── uhf-sqd
+├── examples               minimal demos of single features
+├── docs
+├── scripts                release tooling
+└── pyproject.toml         uv workspace coordinator
 ```
+
+## How This Repository Is Meant to Be Used
+
+QCSC Prefect has two layers with different purposes.
+
+- **Toolkit (`packages/`, published on PyPI).** Building blocks for writing your own QCSC
+  workflows with Prefect: HPC execution profiles and scheduler adapters, block-based job
+  submission, quantum execution through QRMI, and integrations with native HPC applications
+  (DICE, SBD, fulqrum). Install it with `pip install "qcsc-prefect[...]"`. These packages are
+  versioned together and are the supported public API.
+- **Reference workflows (`algorithms/`, not published).** Complete workflows, such as SQD and
+  SKQD, that show how the toolkit is meant to be combined. They are run from a clone of this
+  repository, and their internals may change without notice.
+
+To build a workflow of your own on top of the reference workflows, clone (or fork) this
+repository and add it as a new directory under `algorithms/`. Shared code such as
+`algorithms/qcsc_workflow_utility` is referenced by a relative path dependency in
+`pyproject.toml`; see [algorithms/README.md](./algorithms/README.md).
+
+`examples/` holds minimal demos of single features, such as a hello-world job per HPC site or
+QRMI sampling.
 
 ## Repository Structure
 
@@ -41,21 +64,21 @@ qcsc-prefect/
   High-level execution entrypoints that resolve blocks, derive scheduler routing,
   and dispatch to target runtimes.
 - `packages/qcsc-prefect-qiskit/`
-  Optional native Qiskit Runtime integration utilities.
+  Optional Qiskit integration: quantum execution through QRMI and Qiskit Runtime primitives.
 - `packages/qcsc-prefect-dice/`
   Optional DICE SHCI solver integration.
 - `packages/qcsc-prefect-fulqrum/`
-  Optional fulqrum subspace eigensolver integration, a drop-in alternative to DICE for SQD.
+  Optional fulqrum subspace eigensolver integration.
 - `packages/qcsc-prefect-sbd/`
   Optional SBD Davidson solver integration (`SBDSolverJob`).
 - `algorithms/`
-  Reference QCSC workflows. Each one has its own `pyproject.toml` and README and is
-  installed on its own.
-  - `open_loop/sqd`: sample once, then diagonalize (fulqrum by default, DICE or SBD).
-  - `open_loop/skqd`: sample once, then diagonalize (DICE or SBD).
-  - `closed_loop/sqd_de`: SQD with differential evolution of the circuit parameters
+  Reference QCSC workflows, not published on PyPI. Each one has its own `pyproject.toml`
+  and README and is installed on its own from a clone of this repository.
+  - `sqd`: sample once, then diagonalize (fulqrum by default, DICE or SBD).
+  - `skqd`: sample once, then diagonalize (DICE or SBD).
+  - `sqd_de`: SQD with differential evolution of the circuit parameters
     (SBD or DICE).
-  - `closed_loop/uhf-sqd`: the same closed loop on a broken-symmetry UHF reference, with the
+  - `uhf-sqd`: the same closed loop on a broken-symmetry UHF reference, with the
     unrestricted SBD solver and random sampling: on CPUs, or on one GPU per solve on ROQUO.
     Several GPUs per solve and quantum devices are not yet supported.
   - `qcsc_workflow_utility`: chemistry and solver helpers shared by the workflows.
@@ -186,7 +209,7 @@ It is not a uv workspace member, because uv would resolve its `[solver]` extra f
 `uv sync --all-packages`. Its tests still run with `uv run pytest`.
 
 See [Fulqrum Integration](./docs/howto/howto_use_fulqrum_prefect.md) for the block setup and
-[algorithms/open_loop/sqd](./algorithms/open_loop/sqd/README.md) for the `sqd` workflow, which uses
+[algorithms/sqd](./algorithms/sqd/README.md) for the `sqd` workflow, which uses
 fulqrum by default.
 
 ## Documentation
@@ -261,7 +284,7 @@ Release notes:
   that they report their integral layout (`sbd_build_info.txt`); check that each HPC profile
   points at a rebuilt binary. A restricted run on a driver without that report logs a warning,
   and its energy is not verified; an unrestricted run requires it. The unrestricted driver
-  `diag_uhf` for `algorithms/closed_loop/uhf-sqd` is built with `UHF=1`.
+  `diag_uhf` for `algorithms/uhf-sqd` is built with `UHF=1`.
 - The fulqrum solver is not installed by `pip` either; build it per site with
   `packages/qcsc-prefect-fulqrum/native/build_fulqrum.sh`.
 - If a broken release is published, prefer yanking over deleting.

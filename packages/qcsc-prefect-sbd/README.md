@@ -147,13 +147,13 @@ To move a setup to drivers that report their layout:
 
 The block refers to a `CommandBlock`, an `ExecutionProfileBlock` and an `HPCProfileBlock`
 by name. `create_sbd_blocks` creates all four. In the open-loop SQD workflow,
-`sqd-create-blocks --solver sbd` (`algorithms/open_loop/sqd/sqd_sbd/create_blocks.py`)
+`sqd-create-blocks --solver sbd` (`algorithms/sqd/sqd_sbd/create_blocks.py`)
 creates them from `sqd_blocks.toml` as `sqd-sbd-solver`, `cmd-sqd-sbd-solver`,
 `exec-sqd-sbd-<system>` and `hpc-<system>-sqd-sbd`; see
-[its README](../../algorithms/open_loop/sqd/README.md).
-`algorithms/closed_loop/sqd_de/create_blocks.py` creates them for the closed-loop
+[its README](../../algorithms/sqd/README.md).
+`algorithms/sqd_de/create_blocks.py` creates them for the closed-loop
 workflow on Miyabi, Fugaku or Slurm.
 
 Blocks saved before this package existed, when `SBDSolverJob` was defined in
-`algorithms/closed_loop/sqd_de`, keep working: the block type name (`SBD Solver Job`) and
+`algorithms/sqd_de`, keep working: the block type name (`SBD Solver Job`) and
 slug are unchanged, and `carryover_type`, which they lack, defaults to 1.

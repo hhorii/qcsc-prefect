@@ -20,8 +20,8 @@ from qiskit_addon_sqd.fermion import SCIResult
 pytest.importorskip("skqd_dice")
 
 ROOT = Path(__file__).resolve().parents[3]
-N2 = str(ROOT / "algorithms/closed_loop/sqd_de/data/fcidump_N2_MO.txt")
-H2 = str(ROOT / "algorithms/closed_loop/sqd_de/data/fcidump_H2_STO3G.txt")
+N2 = str(ROOT / "algorithms/sqd_de/data/fcidump_N2_MO.txt")
+H2 = str(ROOT / "algorithms/sqd_de/data/fcidump_H2_STO3G.txt")
 SHOTS = 2000
 FLOWS = {
     "skqd": ("skqd_dice.main", "skqd_2501_09702", "skqd", "skqd-solver"),
