@@ -8,10 +8,10 @@ import json
 import pytest
 from ffsim.qiskit import PRE_INIT
 from qiskit import qpy
-from sbd import transpilation as hook
-from sbd.flow_params import CircuitParameters
-from sbd.transpile_core import _find_optimal_layout, _transpile_circuit
 from sbd_helpers import line_target
+from sqd_de import transpilation as hook
+from sqd_de.flow_params import CircuitParameters
+from sqd_de.transpile_core import _find_optimal_layout, _transpile_circuit
 
 CIRCUIT_PARAMS = CircuitParameters(
     optimization_level=3, sabre_max_iterations=2, sabre_swap_trials=4, sabre_layout_trials=20

@@ -1,10 +1,10 @@
 """Storage of SQD arrays and of the telemetry table.
 
-Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/data_io.py``): the save
+Ported from the UHF-SQD source: the save
 side and the table artifact helper, unchanged. Arrays go to the S3 block ``s3-sqd`` if it exists,
 otherwise to ``$SBD_LOCAL_STORAGE_DIR`` (default ``$PREFECT_HOME/storage``) under
 ``sqd_data/<flow name>/<flow run name>/``. The read side, :func:`load_npz`, is the source's
-``load_ndarray`` (b9023b1, in kunalroy332/qcsc-prefect main at 149c564), reading every array at
+``load_ndarray``, reading every array at
 once and also taking a plain local path.
 """
 

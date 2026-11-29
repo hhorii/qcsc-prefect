@@ -1,17 +1,16 @@
 """The UHF-SQD walker: sample, recover configurations, subsample per spin, solve with SBD.
 
-Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/sqd.py``), UHF path only.
+Ported from the UHF-SQD source, UHF path only.
 The recovery loop (``n_recovery_steps``), the K-batch scheme (``n_batches``), the per-spin
 subsampling and carryover, the telemetry and the stored SQD arrays are the source's. Sampling goes
 through a QuantumSource; the solver is ``qcsc_prefect_sbd.SBDSolverJob`` with unrestricted
 integrals.
 
 Saved-pool loading (``sampler.saved_samples``) and the recovery checkpoint (``checkpoint_dir``)
-are ported from kunalroy332/qcsc-prefect main at 149c564: the source's ``quantum_source="saved"``
-(b9023b1, e7e1a53, by kunalroy332) and ``FE4S4_CKPT_DIR`` (4a60460, dbf25c9, 34d89f2 by
-kunalroy332; 73aa034 by Boseong Kim). The pool check is the source's ``_check_saved_pool``
-(3968e58, by Boseong Kim); see :mod:`uhf_sqd.checkpoint` for how the checkpoint differs from the
-source's. Not present (deferred, see ``UHF_SQD_DEFERRED_FEATURES.md``):
+are ported from the source's ``quantum_source="saved"`` (by kunalroy332) and ``FE4S4_CKPT_DIR``
+(by kunalroy332 and Boseong Kim). The pool check is the source's ``_check_saved_pool`` (by
+Boseong Kim); see :mod:`uhf_sqd.checkpoint` for how the checkpoint differs from the source's.
+Not present (not ported yet):
 shot batching, DD/twirling, the error-aware layout, the HCI and recombination boosters, orbital
 optimization and the end-of-walker summary plot.
 """
@@ -26,8 +25,6 @@ from typing import Any
 import numpy as np
 from prefect import get_run_logger, task
 from qcsc_prefect_sbd import SBDSolverJob
-from qcsc_workflow_utility.chem import NpStrict1DArrayF64
-from qcsc_workflow_utility.uhf import UHFElectronicProperties
 from qiskit.primitives.containers import BitArray
 from qiskit_addon_sqd.configuration_recovery import (
     post_select_by_hamming_weight,
@@ -50,10 +47,12 @@ from .data_io import load_npz, save_ndarray
 from .flow_params import CircuitParameters, SamplerParameters
 from .lucj import create_lucj_circuit
 from .np_type_extension import (
+    NpStrict1DArrayF64,
     NpStrict1DArrayLL,
     NpStrict2DArrayBool,
 )
 from .sampling import load_quantum_source
+from .uhf import UHFElectronicProperties
 
 # Convert Addon function into Prefect Task
 recover_configurations = task(_recover_configurations)
@@ -205,7 +204,7 @@ def _pool_ref_meta_array(elec_props: UHFElectronicProperties) -> np.ndarray:
 def _check_saved_pool(pool_path, num_bits, ref_meta, elec_props, logger, *, allow_mismatch):
     """Refuse a saved pool that does not belong to the current reference.
 
-    The source's check (3968e58). ``num_bits != 2*norb`` always raises. A pool whose reference
+    The source's check. ``num_bits != 2*norb`` always raises. A pool whose reference
     record differs from the current one in norb / nelec / fcidump_sha256 / reference_tag / method,
     or in ``reference_cache_key`` (which also names the broken-symmetry guess), raises unless
     ``allow_mismatch`` (then warns). A record with another ``bit_layout`` always raises. A pool

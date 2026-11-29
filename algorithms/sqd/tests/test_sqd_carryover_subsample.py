@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("qiskit_addon_sqd")
 
-from sqd_common.subsample import (  # noqa: E402
+from sqd.subsample import (  # noqa: E402
     _Draw,
     _unique_and_accumulate_probs,
     batch_sizes,

@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sbd"
+name = "sqd_de"
 version = "0.1.0"
 description = "Prefect workflow of SBD experiment from arXiv:2511.00224."
 authors = [
@@ -22,7 +22,10 @@ dependencies = [
     "qcsc-prefect-dice",
     "qcsc-prefect-qiskit",
     "qcsc-prefect-sbd",
-    "qcsc_workflow_utility",
+    "numpy",
+    "pydantic",
+    "pyscf",
+    "scipy",
     "qiskit-ibm-runtime",
 ]
 
@@ -42,12 +45,11 @@ qcsc-prefect-executor = { path = "../../packages/qcsc-prefect-executor", editabl
 qcsc-prefect-dice = { path = "../../packages/qcsc-prefect-dice", editable = true }
 qcsc-prefect-qiskit = { path = "../../packages/qcsc-prefect-qiskit", editable = true }
 qcsc-prefect-sbd = { path = "../../packages/qcsc-prefect-sbd", editable = true }
-qcsc_workflow_utility = { path = "../qcsc_workflow_utility", editable = true }
 
 [tool.setuptools]
-packages = ["sbd"]
+packages = ["sqd_de"]
 include-package-data = true
 zip-safe = false
 
 [project.scripts]
-sbd-deploy = "sbd.main:deploy"
+sbd-deploy = "sqd_de.main:deploy"

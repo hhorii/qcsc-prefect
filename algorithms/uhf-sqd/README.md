@@ -12,16 +12,13 @@ spin-unbalanced LUCJ ansatz by differential evolution (DE). Each DE walker:
 Use it for open-shell and spin-polarized systems, where the alpha and beta orbitals differ. For
 restricted (RHF) references, use [`sqd_de`](../sqd_de/README.md).
 
-The workflow is a port of the UHF-SQD work in
-[kunalroy332/qcsc-prefect](https://github.com/kunalroy332/qcsc-prefect), branch
-`bk/feature/bs-uhf-sqd-roquo` at `3968e585f7ca8137c127e5ee9f4fb383322d3d0d` (flow
-`riken_sqd_de`, by kunalroy332, Boseong Kim and others). This first integration ports the
-source's default computation path. The source's optional features are listed, with how to add
-them later, in [UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md).
+The workflow is a port of the UHF-SQD work by kunalroy332, Boseong Kim and others (flow
+`riken_sqd_de`). This first integration ports the source's default computation path; the
+source's optional features are not supported yet.
 
 | Part | Where |
 |---|---|
-| BS-UHF reference, UHF integrals, UCCSD t2, per-spin occupancies | `qcsc_workflow_utility.uhf` |
+| BS-UHF reference, UHF integrals, UCCSD t2, per-spin occupancies | `uhf_sqd.uhf` |
 | Unrestricted SBD solver (`-D_UHF` driver, `integrals="unrestricted"`) | `qcsc-prefect-sbd` |
 | Quantum source (`random`, or `qrmi` for an IBM Quantum QPU) | `QuantumSourceBlock` in `qcsc-prefect-qiskit` |
 | LUCJ, DE, recovery loop, K-batch subsampling, telemetry, sample pool | `uhf_sqd` (this directory) |
@@ -46,8 +43,7 @@ Slurm, ROQUO GPUs and an IBM Quantum QPU, is in
 [Reproduce the [2Fe-2S] UHF-SQD Recovery from a Public Sample Pool](../../docs/tutorials/run_uhf_sqd_fe2s2_recovery.md)
 re-diagonalizes the paper's public `ibm_fez` pool on CPUs, with checkpoints: the first of the
 source's two examples, tracked in [#91](https://github.com/qiskit-community/qcsc-prefect/issues/91).
-The other, the [4Fe-4S] HCI example, depends on deferred features
-([UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md), section 17).
+The other, the [4Fe-4S] HCI example, depends on features that are not supported yet.
 
 1. **Install** this directory and its local dependencies, for example
    `uv pip install -e algorithms/uhf-sqd`.
@@ -267,11 +263,10 @@ The computation of the ported path is the source's. The only changes are these:
 - **The pool `ref_meta` has the additive keys** described above, and its width follows its
   length.
 - **Reset-mitigation telemetry** adds `reset_test_passed_shots` and `reset_mitigation_fallback`.
-- **Saved pools** (kunalroy332/qcsc-prefect main at 149c564: b9023b1, e7e1a53; the check of
-  3968e58) are selected by `sampler.saved_samples`, not by `quantum_source="saved"` with
+- **Saved pools** are selected by `sampler.saved_samples`, not by `quantum_source="saved"` with
   `options["saved_samples"]` and the `SBD_ALLOW_POOL_MISMATCH` environment variable. The check
   also compares `reference_cache_key` and `bit_layout`, which the source's record did not have.
-- **Checkpoints** (main at 149c564: 4a60460, dbf25c9, 34d89f2, 73aa034) are enabled by
+- **Checkpoints** are enabled by
   `checkpoint_dir`, not `FE4S4_CKPT_DIR`, and differ in what a resume continues with:
   - The source saved the occupancies, the best energy and the best step's carryover, restarted
     the walker's random generator from its seed, and fed the best carryover to the next step.
@@ -283,25 +278,6 @@ The computation of the ported path is the source's. The only changes are these:
     checkpoint of other samples, subspace or solver settings, or of more steps than asked, is
     refused.
   - The source sampled again on a resumed device run; here the walker reads the pool it saved.
-
-## Documents of the source
-
-The source's two documents are not carried over as files. Their content for the features of
-this release is in the [tutorial](../../docs/tutorials/run_uhf_sqd_closed_loop_workflow.md)
-and this README; the features they describe that are not ported are listed in
-[UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md). The originals, at the ported
-revision:
-
-- [`docs/archive/run_uhf_bsuhf_any_molecule.md`](https://github.com/kunalroy332/qcsc-prefect/blob/3968e585f7ca8137c127e5ee9f4fb383322d3d0d/docs/archive/run_uhf_bsuhf_any_molecule.md),
-  running RHF, UHF and BS-UHF SQD for any molecule on Fugaku and ROQUO. Choosing the reference,
-  building the drivers, and a single-flow run are in the tutorial (Steps 2 to 9), and multi-step
-  recovery from a saved pool with checkpoint and resume in the [2Fe-2S] tutorial. Its ROQUO
-  launcher, with job sizing and monitoring (section 7 of the deferred-features note), is
-  deferred.
-- [`docs/UHF_CHANGES_REPORT.md`](https://github.com/kunalroy332/qcsc-prefect/blob/3968e585f7ca8137c127e5ee9f4fb383322d3d0d/docs/UHF_CHANGES_REPORT.md),
-  how UHF support was added to each part (integrals, ansatz, sampling, solver interface, native
-  driver, wiring, tests) and the source's validation runs. Where this port differs from it is in
-  "Differences from the source" above; the report stays the record of the source's changes.
 
 ## Verification against the source
 

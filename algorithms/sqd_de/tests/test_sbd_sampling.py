@@ -24,10 +24,10 @@ from qcsc_prefect_sbd import SBDResult
 from qiskit.primitives import PrimitiveResult, SamplerPubResult
 from qiskit.primitives.containers import BitArray, DataBin
 from qiskit_addon_sqd.counts import generate_bit_array_uniform
-from sbd import sampling, sqd
-from sbd.flow_params import CircuitParameters
-from sbd.transpilation import TRANSPILER
 from sbd_helpers import NORB, line_target, lucj_circuit, ucj_parameters
+from sqd_de import sampling, sqd
+from sqd_de.flow_params import CircuitParameters
+from sqd_de.transpilation import TRANSPILER
 
 SHOTS = 8
 UNSET = object()  # no saved sqd_options Variable

@@ -8,7 +8,7 @@ Each run uses the solver block of the Advanced SQD Settings block, which
 ``sqd-create-blocks`` saves; ``solver_block_ref`` overrides it for one run.
 """
 
-from sqd_common.main import deploy
+from sqd.main import deploy
 
 if __name__ == "__main__":
     deploy()

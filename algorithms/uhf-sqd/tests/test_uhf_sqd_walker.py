@@ -1,7 +1,6 @@
 """Per-spin carryover, subsampling, selection, LUCJ noise and the walker_sqd recovery loop.
 
-Most tests are ported from kunalroy332/qcsc-prefect at 3968e58
-(``algorithms/sbd/tests/test_uhf_spin_unbalanced.py``, 9f430e1 by Boseong Kim and da4bdf6 by
+Most tests are ported from the source's spin-unbalanced UHF tests (by Boseong Kim and
 kunalroy332), adapted to the UHF-only port: the walker samples through a QuantumSource and returns
 ``(energy, (alpha, beta))``. The RHF, HCI booster, CC refresh and checkpoint tests are not
 ported, because those paths are not.

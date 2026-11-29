@@ -1,7 +1,6 @@
 """Saved sample pools and the recovery checkpoint of walker_sqd.
 
-Ported from kunalroy332/qcsc-prefect main at 149c564: quantum_source="saved" (b9023b1, e7e1a53),
-the pool check of 3968e58, and FE4S4_CKPT_DIR (4a60460, dbf25c9, 34d89f2, 73aa034). The walker
+Ported from the source's quantum_source="saved", its pool check and FE4S4_CKPT_DIR. The walker
 runs without a Prefect server. The solver is a stand-in whose results depend only on the
 determinants it receives, so that two runs can be compared call for call.
 """

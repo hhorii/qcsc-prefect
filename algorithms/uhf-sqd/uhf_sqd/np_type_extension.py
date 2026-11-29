@@ -1,12 +1,27 @@
-"""Strict NumPy array types of the walker.
+"""Strict NumPy array types of the walker and the UHF reference.
 
-From kunalroy332/qcsc-prefect at 3968e58, ``algorithms/sbd/sbd/np_type_extension.py``.
+From the UHF-SQD source.
 """
 
 from typing import Annotated
 
 import numpy as np
 from pydantic_numpy.helper.annotation import NpArrayPydanticAnnotation
+
+NpStrict1DArrayF64 = Annotated[
+    np.ndarray[tuple[int,], np.dtype[np.float64]],
+    NpArrayPydanticAnnotation.factory(data_type=np.float64, dimensions=1, strict_data_typing=True),
+]
+
+NpStrict2DArrayF64 = Annotated[
+    np.ndarray[tuple[int, int], np.dtype[np.float64]],
+    NpArrayPydanticAnnotation.factory(data_type=np.float64, dimensions=2, strict_data_typing=True),
+]
+
+NpStrict4DArrayF64 = Annotated[
+    np.ndarray[tuple[int, int, int, int], np.dtype[np.float64]],
+    NpArrayPydanticAnnotation.factory(data_type=np.float64, dimensions=4, strict_data_typing=True),
+]
 
 NpStrict2DArrayBool = Annotated[
     np.ndarray[tuple[int, int], np.dtype[np.bool]],

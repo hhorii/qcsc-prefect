@@ -1,4 +1,4 @@
-"""QPU topology of the LUCJ ansatz (``sqd_common.topology``), without ffsim."""
+"""QPU topology of the LUCJ ansatz (``sqd.topology``), without ffsim."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ pytest.importorskip("prefect")
 
 from qiskit.providers.fake_provider import GenericBackendV2  # noqa: E402
 from qiskit.transpiler import CouplingMap, Target  # noqa: E402
-from sqd_common import topology  # noqa: E402
-from sqd_common.flow_params import CircuitParameters, SamplingParameters  # noqa: E402
+from sqd import topology  # noqa: E402
+from sqd.flow_params import CircuitParameters, SamplingParameters  # noqa: E402
 
-LOGGER = logging.getLogger("sqd_common.topology.test")
+LOGGER = logging.getLogger("sqd.topology.test")
 
 
 @pytest.fixture(autouse=True)

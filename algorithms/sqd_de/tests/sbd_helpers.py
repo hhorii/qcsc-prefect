@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 from qiskit.providers.fake_provider import GenericBackendV2
 from qiskit.transpiler import CouplingMap
-from sbd import lucj
+from sqd_de import lucj
 
 NORB = 4
 NELEC = (2, 2)

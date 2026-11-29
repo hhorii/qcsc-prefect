@@ -6,8 +6,8 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from sqd_common.block_config import load_block_config
-from sqd_fulqrum import create_blocks
+from sqd import create_blocks_fulqrum as create_blocks
+from sqd.block_config import load_block_config
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "sqd_blocks.example.toml"
 FULQRUM_EXECUTABLE = (
@@ -260,11 +260,11 @@ def _gpu_config(tmp_path, profile, *, qrmi=True, advanced=""):
 
 
 def test_gpu_profiles_are_bundled():
-    from sqd_common.block_config import PROFILES_DIR, profile_names
+    from sqd.block_config import PROFILES_DIR, profile_names
 
     assert {"slurm-gpu", "miyabi-gpu"} <= set(profile_names())
     pyproject = tomllib.loads((EXAMPLE.parent / "pyproject.toml").read_text())
-    globs = pyproject["tool"]["setuptools"]["package-data"]["sqd_common"]
+    globs = pyproject["tool"]["setuptools"]["package-data"]["sqd"]
     packaged = {path.stem for glob in globs for path in (PROFILES_DIR.parent).glob(glob)}
     assert {"slurm-gpu", "miyabi-gpu"} <= packaged
 

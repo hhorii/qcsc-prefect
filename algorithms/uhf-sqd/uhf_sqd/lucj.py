@@ -1,6 +1,6 @@
 """Spin-unbalanced LUCJ ansatz for the UHF reference.
 
-Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/lucj.py``), UHF path only:
+Ported from the UHF-SQD source, UHF path only:
 the spin-balanced (RHF) branch and its noise helper are not present. ``MODULE_RNG`` and the
 order of its draws are the source's.
 """
@@ -8,9 +8,10 @@ order of its draws are the source's.
 import ffsim
 import numpy as np
 from prefect import task
-from qcsc_workflow_utility.chem import NpStrict1DArrayF64, NpStrict2DArrayF64, NpStrict4DArrayF64
-from qcsc_workflow_utility.uhf import UHFElectronicProperties
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
+
+from .np_type_extension import NpStrict1DArrayF64, NpStrict2DArrayF64, NpStrict4DArrayF64
+from .uhf import UHFElectronicProperties
 
 MODULE_RNG = np.random.default_rng(seed=4520)
 

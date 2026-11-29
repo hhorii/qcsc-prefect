@@ -14,8 +14,7 @@ import numpy as np
 import pytest
 from qcsc_prefect.integrations.qiskit.sources import QuantumSourceBlock, QuantumSourceConfig
 from qcsc_prefect_sbd import SBDResult, SBDSolverJob
-from qcsc_workflow_utility import uhf
-from uhf_sqd import main, sqd
+from uhf_sqd import main, sqd, uhf
 from uhf_sqd.flow_params import FlowParameters
 
 NH2 = str(Path(__file__).resolve().parents[1] / "data/fcidump_NH2_STO3G.txt")

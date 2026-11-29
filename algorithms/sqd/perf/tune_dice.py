@@ -11,10 +11,9 @@ from prefect.artifacts import ArtifactFilter, create_table_artifact
 from pydantic import BaseModel, Field
 from qcsc_prefect_blocks.common.blocks import ExecutionProfileBlock
 from qcsc_prefect_dice import DiceSHCISolverJob
-from qcsc_workflow_utility import DICE_SLUG
-from sqd_common.flow_params import FlowParameters
-from sqd_common.main import sqd
-from sqd_common.solvers import solver_slug
+from sqd.flow_params import FlowParameters
+from sqd.main import sqd
+from sqd.solvers import DICE_SLUG, solver_slug
 
 
 async def _maybe_await(value):

@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "skqd_dice"
+name = "skqd"
 version = "1.0.0"
 description = "Prefect workflow of SKQD experiment from arXiv:2501.09702."
 authors = [
@@ -21,7 +21,11 @@ dependencies = [
     "qiskit-ibm-runtime",
     "qcsc-prefect-dice",
     "qcsc-prefect-sbd",
-    "qcsc_workflow_utility",
+    "numpy",
+    "pydantic",
+    "pydantic_numpy",
+    "pyscf",
+    "scipy",
 ]
 
 [tool.uv.sources]
@@ -32,13 +36,12 @@ qcsc-prefect-executor = { path = "../../packages/qcsc-prefect-executor", editabl
 qcsc-prefect-dice = { path = "../../packages/qcsc-prefect-dice", editable = true }
 qcsc-prefect-sbd = { path = "../../packages/qcsc-prefect-sbd", editable = true }
 qcsc-prefect-qiskit = { path = "../../packages/qcsc-prefect-qiskit", editable = true }
-qcsc_workflow_utility = { path = "../qcsc_workflow_utility", editable = true }
 
 [tool.setuptools]
-packages = ["skqd_dice"]
+packages = ["skqd"]
 include-package-data = true
 zip-safe = false
 
 [project.scripts]
-skqd-deploy = "skqd_dice.main:deploy"
-skqd-create-blocks = "skqd_dice.create_blocks:main"
+skqd-deploy = "skqd.main:deploy"
+skqd-create-blocks = "skqd.create_blocks:main"

@@ -23,12 +23,11 @@ from qcsc_prefect.integrations.qiskit.qrmi import QrmiRuntimeBlock
 from qcsc_prefect.integrations.qiskit.qrmi import iqp as iqp_mod
 from qcsc_prefect.integrations.qiskit.sources import QuantumSourceBlock, QuantumSourceConfig
 from qcsc_prefect_sbd import SBDResult, SBDSolverJob
-from qcsc_workflow_utility import uhf
 from qiskit.primitives import PrimitiveResult, SamplerPubResult
 from qiskit.primitives.containers import BitArray, DataBin
 from qiskit.providers import JobStatus
 from qiskit_ibm_runtime.fake_provider import FakeMarrakesh
-from uhf_sqd import main, sqd
+from uhf_sqd import main, sqd, uhf
 from uhf_sqd.flow_params import FlowParameters
 
 NH2 = str(Path(__file__).resolve().parents[1] / "data/fcidump_NH2_STO3G.txt")

@@ -9,6 +9,8 @@ This package provides:
 - `create_sbd_blocks` / `register_sbd_block_types`: create the command,
   execution-profile, HPC-profile and solver blocks for `local`, `slurm`, `miyabi` or
   `fugaku`
+- `to_sbd_subspace` / `to_sbd_closed_shell`: convert sampled subspaces into the form SBD
+  requires (Hartree-Fock string first, size within `subspace_dim`)
 - SBD input/output file handling and scheduler execution through qcsc-prefect blocks
 
 It is intended to be reused by multiple algorithms. Installing this package does not
@@ -147,7 +149,7 @@ To move a setup to drivers that report their layout:
 
 The block refers to a `CommandBlock`, an `ExecutionProfileBlock` and an `HPCProfileBlock`
 by name. `create_sbd_blocks` creates all four. In the open-loop SQD workflow,
-`sqd-create-blocks --solver sbd` (`algorithms/sqd/sqd_sbd/create_blocks.py`)
+`sqd-create-blocks --solver sbd` (`algorithms/sqd/sqd/create_blocks_sbd.py`)
 creates them from `sqd_blocks.toml` as `sqd-sbd-solver`, `cmd-sqd-sbd-solver`,
 `exec-sqd-sbd-<system>` and `hpc-<system>-sqd-sbd`; see
 [its README](../../algorithms/sqd/README.md).

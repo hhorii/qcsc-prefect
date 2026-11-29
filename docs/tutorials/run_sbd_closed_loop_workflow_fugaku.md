@@ -133,7 +133,6 @@ uv pip install --no-deps \
   -e packages/qcsc-prefect-dice \
   -e packages/qcsc-prefect-sbd
 
-uv pip install -e algorithms/qcsc_workflow_utility
 uv pip install -e algorithms/sqd_de
 ```
 
@@ -148,7 +147,6 @@ qcsc-prefect-blocks                 0.1.0
 qcsc-prefect-core                   0.1.0
 qcsc-prefect-executor               0.1.0
 prefect-sbd                        0.1.0
-qcsc-workflow-utility              0.1.0
 sbd                                0.1.0
 ```
 
@@ -360,7 +358,7 @@ prefect deployment inspect 'riken-sqd-de/riken_sqd_de'
 
 3) Locate Flow definition
 
-The flow is defined in `algorithms/sqd_de/sbd/main.py`.
+The flow is defined in `algorithms/sqd_de/sqd_de/main.py`.
 
 ### 3.4 What happens in this architecture
 

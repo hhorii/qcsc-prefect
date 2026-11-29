@@ -4,10 +4,9 @@
 config)`` with the actual Target: in the workflow process for ``scheduler="iqp"``, and on the
 compute node for ``scheduler="slurm"``, where this package must be installed.
 
-The compilation is the source's default SABRE policy (kunalroy332/qcsc-prefect at 3968e58,
-``algorithms/sbd/sbd/transpile_custom.py``: ``find_optimal_layout`` and ``transpile_circuit``,
-with the same seed, passes and post-optimization). Two things differ from the source, in the
-same way as the closed-loop ``sqd_de`` hook:
+The compilation is the source's default SABRE policy (``find_optimal_layout`` and
+``transpile_circuit``, with the same seed, passes and post-optimization). Two things
+differ from the source, in the same way as the closed-loop ``sqd_de`` hook:
 
 - the ffsim ``PRE_INIT`` stage runs in ``prepare``, because QPY transport to a compute node turns
   the ffsim gate objects into plain gates;

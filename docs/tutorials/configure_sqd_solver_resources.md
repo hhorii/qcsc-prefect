@@ -116,7 +116,7 @@ eigensolver picks a value (20 for `scipy`), so set it when you size a run with t
 
 ## Map block fields to scheduler requests
 
-`sqd-create-blocks` merges the system profile (`sqd_common/profiles/<profile>.toml`), its
+`sqd-create-blocks` merges the system profile (`sqd/profiles/<profile>.toml`), its
 `[<solver>]` table, your top-level keys, and your `[<solver>]` table, in that order. The result
 fills the execution profile block and the HPC profile block. The following table shows where
 each field goes in the job script.

@@ -56,7 +56,6 @@ uv pip install --no-deps \
   -e packages/qcsc-prefect-sbd
 
 # algorithm dependencies
-uv pip install -e algorithms/qcsc_workflow_utility
 uv pip install -e algorithms/sqd_de
 ```
 
@@ -204,7 +203,7 @@ name = "quantum-source"
 [source.config]
 kind = "qfw"
 block_name = "qfw-runner"
-sampler = "/path/to/qcsc-prefect/algorithms/sqd_de/sbd/qfw_slurm_sqd_sampler.py"
+sampler = "/path/to/qcsc-prefect/algorithms/sqd_de/sqd_de/qfw_slurm_sqd_sampler.py"
 sampler_arg_names = [
   ["optimization_level", "--optimization-level"],
   ["sabre_max_iterations", "--sabre-max-iterations"],
@@ -233,7 +232,7 @@ A result without a `test` register, or with no shot left, is an error. `random` 
 With a QRMI source Block, each walker sends its LUCJ circuit untranspiled in one `sampler()`
 call. The ffsim pre-init stage runs in the workflow process. The runtime then searches
 the SABRE layout and transpiles against the actual Target with the hook
-`sbd.transpilation:transpile`, using `optimization_level` and the SABRE settings in
+`sqd_de.transpilation:transpile`, using `optimization_level` and the SABRE settings in
 `circ_params`. The flow sets these hooks and their configuration, so the block's
 `transpiler` and `transpile_config` are not used. Where the hook runs depends on the
 block's scheduler:

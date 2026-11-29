@@ -1,9 +1,8 @@
 """The UHF-SQD closed loop: differential evolution over LUCJ parameters of a BS-UHF reference.
 
-Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/main.py``, flow
-``riken_sqd_de``), UHF path only. The DE trial, mutation, crossover and selection, and the
-module RNG, are the source's. Orbital optimization between trials is deferred (see
-``UHF_SQD_DEFERRED_FEATURES.md``). The task runner is an explicit ``ThreadPoolTaskRunner``; the
+Ported from the UHF-SQD source (flow ``riken_sqd_de``), UHF path only. The DE trial,
+mutation, crossover and selection, and the module RNG, are the source's. Orbital optimization
+between trials is not ported. The task runner is an explicit ``ThreadPoolTaskRunner``; the
 source's baseline ran on the same runner (``SBD_TASK_RUNNER=concurrent``), and Ray is not used.
 """
 
@@ -19,19 +18,25 @@ from prefect.futures import PrefectFutureList
 from prefect.task_runners import ThreadPoolTaskRunner
 from pydantic import BaseModel, Field
 from qcsc_prefect_sbd import SBDSolverJob
-from qcsc_workflow_utility import parse_block_ref
-from qcsc_workflow_utility.chem import NpStrict1DArrayF64, NpStrict2DArrayF64
-from qcsc_workflow_utility.uhf import UHFElectronicProperties, compute_uhf_integrals_from_fcidump
 
 from .data_io import extend_table_artifact
 from .flow_params import FlowParameters
 from .lucj import initialize_ucj_parameters
-from .np_type_extension import NpStrict2DArrayBool
+from .np_type_extension import NpStrict1DArrayF64, NpStrict2DArrayBool, NpStrict2DArrayF64
 from .sqd import walker_sqd
+from .uhf import UHFElectronicProperties, compute_uhf_integrals_from_fcidump
 
 TELEMETRY_ARTIFACT_KEY = "uhf-sqd-telemetry"
 
 MODULE_RNG = np.random.default_rng(seed=4574)
+
+
+def parse_block_ref(ref: str) -> tuple[str, str]:
+    """Split ``"<block_type_slug>/<block_document_name>"``."""
+    parts = ref.split("/", 1)
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        raise ValueError(f"Invalid solver_block_ref: {ref}")
+    return parts[0], parts[1]
 
 
 def _build_ab_indices(norb: int, stride: int) -> list[tuple[int, int]]:

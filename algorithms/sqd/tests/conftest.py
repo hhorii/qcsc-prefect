@@ -1,4 +1,4 @@
-"""Make sqd_fulqrum and its local dependencies importable without installation."""
+"""Make sqd and its local dependencies importable without installation."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ _SQD = Path(__file__).resolve().parents[1]
 _REPO = _SQD.parents[1]
 
 for _path in (
-    _REPO / "algorithms" / "qcsc_workflow_utility" / "src",
     _REPO / "packages" / "qcsc-prefect-core" / "src",
     _REPO / "packages" / "qcsc-prefect-adapters" / "src",
     _REPO / "packages" / "qcsc-prefect-blocks" / "src",

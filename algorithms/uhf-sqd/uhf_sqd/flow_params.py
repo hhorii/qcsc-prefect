@@ -1,15 +1,15 @@
 """Flow parameters of the UHF-SQD workflow.
 
-Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/flow_params.py``) with the
-first integration's scope: the fields of deferred features are not present (see
-``UHF_SQD_DEFERRED_FEATURES.md``). Unknown keys are rejected, so adding them back later is
+Ported from the UHF-SQD source with the first integration's scope: the fields of features that
+are not ported are not present. Unknown keys are rejected, so adding them back later is
 backward compatible. The defaults of the remaining fields are the source's.
 """
 
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-from qcsc_workflow_utility.uhf import DEFAULT_UHF_CACHE_DIR
+
+from .uhf import DEFAULT_UHF_CACHE_DIR
 
 # Unknown keys are rejected (not silently dropped): a misspelled or unsupported option in a params
 # JSON / launcher must fail at validation instead of running with the default.

@@ -30,7 +30,8 @@ dependencies = [
     "qiskit-ibm-runtime",
     "qcsc-prefect-fulqrum==0.3.1",
     "qcsc-prefect-qiskit[slurm]==0.3.1",
-    "qcsc_workflow_utility",
+    "pyscf",
+    "scipy",
 ]
 
 [project.optional-dependencies]
@@ -47,16 +48,15 @@ qcsc-prefect-dice = { path = "../../packages/qcsc-prefect-dice", editable = true
 qcsc-prefect-fulqrum = { path = "../../packages/qcsc-prefect-fulqrum", editable = true }
 qcsc-prefect-qiskit = { path = "../../packages/qcsc-prefect-qiskit", editable = true }
 qcsc-prefect-sbd = { path = "../../packages/qcsc-prefect-sbd", editable = true }
-qcsc_workflow_utility = { path = "../qcsc_workflow_utility", editable = true }
 
 [tool.setuptools]
-packages = ["sqd_common", "sqd_dice", "sqd_fulqrum", "sqd_sbd"]
+packages = ["sqd"]
 include-package-data = true
 zip-safe = false
 
 [tool.setuptools.package-data]
-sqd_common = ["profiles/*.toml"]
+sqd = ["profiles/*.toml"]
 
 [project.scripts]
-sqd-deploy = "sqd_common.main:deploy"
-sqd-create-blocks = "sqd_common.create_blocks:main"
+sqd-deploy = "sqd.main:deploy"
+sqd-create-blocks = "sqd.create_blocks:main"

@@ -1,14 +1,12 @@
 """Flow parameters: the source's defaults, explicit reference settings, unknown keys refused.
 
-The strictness tests follow kunalroy332/qcsc-prefect at 3968e58
-(``algorithms/sbd/tests/test_flow_params_strict.py``, d3d97b0 by Boseong Kim).
+The strictness tests follow the source's, by Boseong Kim.
 """
 
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
-from qcsc_workflow_utility.uhf import DEFAULT_UHF_CACHE_DIR
 from uhf_sqd.flow_params import (
     CircuitParameters,
     DEParameters,
@@ -16,6 +14,7 @@ from uhf_sqd.flow_params import (
     ReferenceParameters,
     SamplerParameters,
 )
+from uhf_sqd.uhf import DEFAULT_UHF_CACHE_DIR
 
 
 def test_defaults_are_the_source_defaults():

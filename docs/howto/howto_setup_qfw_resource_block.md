@@ -31,7 +31,7 @@ The block is part of the `qcsc-prefect-qiskit` package:
 /path/to/qcsc-prefect/packages/qcsc-prefect-qiskit/src/qcsc_prefect/integrations/qiskit/sources/qfw_resource.py
 ```
 
-The former import path `sbd.qfw_resource.QFwResource` still works and gives the same
+The former import path `sqd_de.qfw_resource.QFwResource` still works and gives the same
 class, so saved `qfwresource` blocks keep loading.
 
 Register the block type with Prefect:

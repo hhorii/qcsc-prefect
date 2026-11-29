@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("pydantic")
 
-from sqd_common.flow_params import FlowParameters  # noqa: E402
+from sqd.flow_params import FlowParameters  # noqa: E402
 
 SQD = Path(__file__).resolve().parents[1]
 PARAMS = sorted((SQD / "default_params").glob("*.json"))

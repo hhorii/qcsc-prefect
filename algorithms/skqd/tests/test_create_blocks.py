@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from skqd_dice.create_blocks import _runtime_block
+from skqd.create_blocks import _runtime_block
 
 QRMI = {
     "QRMI_IBM_QCS_ENDPOINT": "https://quantum.example/api/v1",

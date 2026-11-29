@@ -245,10 +245,9 @@ uv pip install --no-deps \
   -e packages/qcsc-prefect-sbd
 ```
 
-Install the workflow utility and SBD packages into the active QFw environment:
+Install the workflow package into the active QFw environment:
 
 ```bash
-uv pip install -e algorithms/qcsc_workflow_utility
 uv pip install -e algorithms/sqd_de
 ```
 
@@ -261,7 +260,6 @@ qcsc-prefect-adapters              0.2.5
 qcsc-prefect-blocks                0.2.5
 qcsc-prefect-core                  0.2.5
 qcsc-prefect-executor              0.2.5
-qcsc-workflow-utility              0.1.0
 sbd                                0.1.0
 
 ```
@@ -715,7 +713,6 @@ Install the `qcsc-prefect` workflow packages:
 ```bash
 cd /path/to/qcsc-prefect
 
-uv pip install -e algorithms/qcsc_workflow_utility
 uv pip install -e algorithms/sqd_de
 ```
 

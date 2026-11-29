@@ -14,10 +14,9 @@ import pytest
 from qcsc_prefect.integrations.qiskit.sources import QuantumSourceBlock, QuantumSourceConfig
 from qcsc_prefect_dice import DiceSHCISolverJob
 from qcsc_prefect_sbd import SBDResult, SBDSolverJob, check_sbd_input
-from qcsc_workflow_utility import chem
 from qiskit_addon_sqd.fermion import SCIResult
-from sbd import main, sqd
-from sbd.flow_params import FlowParameters
+from sqd_de import chem, main, sqd
+from sqd_de.flow_params import FlowParameters
 
 # N2 (18 orbitals, 7 + 7 electrons): large enough that carryover and new determinants
 # both fit in the subspace of every generation.

@@ -7,7 +7,7 @@ Both sections are optional; only the sections present are processed. A file with
 even empty, it is passed on and validated as such (an empty table lacks the required settings).
 ``integrals`` is always ``"unrestricted"``, so the blocks get the UHF default names
 (``sbd-uhf-solver`` and so on) unless names are given. Davidson settings left out take the
-defaults of the source's ``create_blocks.py`` (kunalroy332/qcsc-prefect at 3968e58), listed in
+defaults of the source's ``create_blocks.py``, listed in
 ``SOLVER_DEFAULTS``. They are loose and do not converge to the exact energy of the subspace; see
 the README.
 

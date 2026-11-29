@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from sqd_common import checkpoint
+from sqd import checkpoint
 
 NORB = 4
 

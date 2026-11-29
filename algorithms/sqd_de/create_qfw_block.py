@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 
-from sbd.qfw_resource import QFwResource
+from sqd_de.qfw_resource import QFwResource
 
 
 async def main():

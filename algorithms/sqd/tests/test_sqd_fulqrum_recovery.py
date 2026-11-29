@@ -11,12 +11,12 @@ pytest.importorskip("qiskit_addon_sqd")
 
 from qiskit_addon_sqd.counts import bit_array_to_arrays, generate_bit_array_uniform  # noqa: E402
 from qiskit_addon_sqd.fermion import SCIResult, solve_fermion  # noqa: E402
-from sqd_common import recovery  # noqa: E402
-from sqd_common import subsample as shared_subsample  # noqa: E402
+from sqd import recovery  # noqa: E402
+from sqd import subsample as shared_subsample  # noqa: E402
 
 # Batches that the DICE workflow's original subsample() drew for the inputs of
 # test_subsample_matches_sqd_dice_reference. Both workflows now share
-# sqd_common.subsample, which must keep drawing the same subspaces.
+# sqd.subsample, which must keep drawing the same subspaces.
 SQD_DICE_REFERENCE_BATCHES = {
     False: [
         ([3, 9, 34, 20, 5, 17, 33, 10], [3, 9, 34, 20, 5, 17, 33, 10]),

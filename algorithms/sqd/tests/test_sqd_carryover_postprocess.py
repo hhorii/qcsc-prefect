@@ -17,25 +17,25 @@ pytest.importorskip("prefect")
 
 from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 from qiskit_addon_sqd.fermion import SCIResult  # noqa: E402
-from sqd_common import checkpoint, flow_params  # noqa: E402
+from sqd import checkpoint, flow_params  # noqa: E402
 
 
 def _import_postprocess():
-    """Import postprocess; without pydantic_numpy, stub the type-only workflow utility."""
+    """Import postprocess; without pydantic_numpy or pyscf, stub the type-only sqd.chem."""
     try:
-        importlib.import_module("qcsc_workflow_utility")
+        importlib.import_module("sqd.chem")
     except ImportError:
         with pytest.MonkeyPatch.context() as mp:
-            stub = types.ModuleType("qcsc_workflow_utility")
+            stub = types.ModuleType("sqd.chem")
             stub.ElectronicProperties = object
-            mp.setitem(sys.modules, "qcsc_workflow_utility", stub)
-            return importlib.import_module("sqd_common.postprocess")
-    return importlib.import_module("sqd_common.postprocess")
+            mp.setitem(sys.modules, "sqd.chem", stub)
+            return importlib.import_module("sqd.postprocess")
+    return importlib.import_module("sqd.postprocess")
 
 
 postprocess = _import_postprocess()
 
-LOGGER = logging.getLogger("sqd_common.test")
+LOGGER = logging.getLogger("sqd.test")
 NORB, NELEC = 6, (2, 2)
 
 
@@ -226,7 +226,7 @@ class _FailingBlock(_FulqrumLikeBlock):
 
 
 def test_a_failed_batch_fails_the_round_and_a_retry_resumes_it(run_loop):
-    from sqd_common.recovery import RoundFailedError
+    from sqd.recovery import RoundFailedError
 
     # Round 1 (calls 1-2) completes; call 3, a batch of round 2, fails.
     block = _FailingBlock(root_dir=str(run_loop.tmp), fail_call=3)

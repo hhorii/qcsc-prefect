@@ -1,8 +1,8 @@
 import sys
 from pathlib import Path
 
-from sbd.flow_params import FlowParameters
-from sbd.main import riken_sqd_de
+from sqd_de.flow_params import FlowParameters
+from sqd_de.main import riken_sqd_de
 
 
 def main():

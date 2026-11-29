@@ -1,4 +1,4 @@
-"""The SQD stage tasks of sqd_common, called through ``.fn`` with Prefect mocked."""
+"""The SQD stage tasks of sqd, called through ``.fn`` with Prefect mocked."""
 
 from __future__ import annotations
 
@@ -14,16 +14,23 @@ from qrmi_stubs import QrmiBlockStub
 for _mod in ("ffsim", "pydantic_numpy", "pyscf", "qiskit_addon_sqd"):
     pytest.importorskip(_mod)
 
-import qcsc_workflow_utility.chem as chem  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 from qiskit.primitives import PrimitiveResult, SamplerPubResult  # noqa: E402
 from qiskit.primitives.containers import BitArray, DataBin  # noqa: E402
 from qiskit_addon_sqd.fermion import SCIResult, solve_fermion  # noqa: E402
 from qiskit_ibm_runtime import RuntimeEncoder  # noqa: E402
-from sqd_common import advanced as advanced_mod  # noqa: E402
-from sqd_common import flow_params, lucj, postprocess, recovery, sampling, topology  # noqa: E402
+from sqd import advanced as advanced_mod  # noqa: E402
+from sqd import (  # noqa: E402
+    chem,  # noqa: E402
+    flow_params,
+    lucj,
+    postprocess,
+    recovery,
+    sampling,
+    topology,
+)
 
-LOGGER = logging.getLogger("sqd_common.test")
+LOGGER = logging.getLogger("sqd.test")
 LIH = "Li 0 0 0; H 0 0 1.6"
 
 
@@ -196,7 +203,7 @@ def _form_order(schema, model):
 def test_run_form_follows_the_qiskit_patterns_order():
     """Every field has a position; the Prefect form would otherwise sort alphabetically."""
     from prefect.utilities.callables import parameter_schema
-    from sqd_common.main import sqd
+    from sqd.main import sqd
 
     schema = parameter_schema(sqd).model_dump_for_openapi()
     for model in (
@@ -321,11 +328,11 @@ def test_build_lucj_circuit_registers(lih, reset):
 
 
 def test_stage_tasks_carry_pattern_tags():
-    from qcsc_workflow_utility import (
+    from sqd import flow
+    from sqd.chem import (
         compute_molecular_integrals_from_fcidump,
         compute_molecular_integrals_from_geometry,
     )
-    from sqd_common import flow
 
     assert lucj.get_lucj_params.tags == {"optimize"}
     for task in (
@@ -426,7 +433,7 @@ def test_sampling_uses_the_qrmi_block_with_the_sqd_hooks(
     monkeypatch, tmp_path, caplog, lih, offline, scheduler
 ):
     from qcsc_prefect_executor import from_blocks
-    from sqd_common import qrmi
+    from sqd import qrmi
 
     calls = {"work_dir": tmp_path}
     runtime = _FakeQrmiRuntime(scheduler, calls)
@@ -476,7 +483,7 @@ def test_sampling_uses_the_qrmi_block_with_the_sqd_hooks(
 
 
 def test_sampling_summary_without_spans_or_job_output():
-    from sqd_common.qrmi import sampling_summary
+    from sqd.qrmi import sampling_summary
 
     result = sample_result(False)
     result.metadata["qcsc_slurm"] = {"job_id": "41", "work_dir": "/no/such/dir"}

@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from sqd_common import create_blocks
+from sqd import create_blocks
 
 SQD = Path(__file__).resolve().parents[1]
 
@@ -16,7 +16,7 @@ SQD = Path(__file__).resolve().parents[1]
 def test_fulqrum_is_the_default_solver(monkeypatch):
     seen = []
     monkeypatch.setattr(
-        "sqd_fulqrum.create_blocks.main", lambda argv: seen.append(("fulqrum", argv))
+        "sqd.create_blocks_fulqrum.main", lambda argv: seen.append(("fulqrum", argv))
     )
     create_blocks.main(["--config", "x.toml", "--dry-run"])
     assert seen == [("fulqrum", ["--config", "x.toml", "--dry-run"])]
@@ -25,7 +25,7 @@ def test_fulqrum_is_the_default_solver(monkeypatch):
 def test_solver_flag_selects_dice(monkeypatch):
     pytest.importorskip("qcsc_prefect_dice")
     seen = []
-    monkeypatch.setattr("sqd_dice.create_blocks.main", lambda: seen.append(sys.argv[1:]))
+    monkeypatch.setattr("sqd.create_blocks_dice.main", lambda: seen.append(sys.argv[1:]))
     create_blocks.main(["--config", "x.toml", "--solver", "dice", "--hpc-target", "miyabi"])
     assert seen == [["--config", "x.toml", "--hpc-target", "miyabi"]]
 
@@ -38,7 +38,7 @@ def test_bad_solver_flags_exit_with_a_hint(argv, message):
 
 def test_solver_flag_selects_sbd(monkeypatch):
     seen = []
-    monkeypatch.setattr("sqd_sbd.create_blocks.main", lambda argv: seen.append(("sbd", argv)))
+    monkeypatch.setattr("sqd.create_blocks_sbd.main", lambda argv: seen.append(("sbd", argv)))
     create_blocks.main(["--config", "x.toml", "--solver", "sbd", "--dry-run"])
     assert seen == [("sbd", ["--config", "x.toml", "--dry-run"])]
 
@@ -91,7 +91,7 @@ def test_example_keeps_run_settings_out_of_the_blocks():
 def test_solver_key_of_the_config_selects_dice(monkeypatch, tmp_path):
     pytest.importorskip("qcsc_prefect_dice")
     seen = []
-    monkeypatch.setattr("sqd_dice.create_blocks.main", lambda: seen.append(sys.argv[1:]))
+    monkeypatch.setattr("sqd.create_blocks_dice.main", lambda: seen.append(sys.argv[1:]))
     path = _dice_config(tmp_path)
     create_blocks.main(["--config", str(path)])
     assert seen == [["--config", str(path)]]
@@ -105,7 +105,7 @@ def test_solver_key_of_the_config_selects_dice(monkeypatch, tmp_path):
     ],
 )
 def test_dice_profiles_merge_their_mpi_settings(tmp_path, profile, expected):
-    from sqd_common.block_config import load_block_config
+    from sqd.block_config import load_block_config
 
     config = load_block_config(_dice_config(tmp_path, profile))
     assert {key: config[key] for key in expected} == expected
@@ -116,7 +116,7 @@ def test_dice_profiles_merge_their_mpi_settings(tmp_path, profile, expected):
 
 def test_dice_runtime_table_saves_the_block_after_the_solver(monkeypatch, tmp_path, capsys):
     pytest.importorskip("qcsc_prefect_dice")
-    from sqd_dice import create_blocks as dice
+    from sqd import create_blocks_dice as dice
 
     monkeypatch.setenv("QRMI_IBM_QCS_IAM_APIKEY", "secret-key")
     saved = []
@@ -166,7 +166,7 @@ def test_dice_mpi_options_default_to_all_ranks(
     monkeypatch, tmp_path, capsys, profile, extra, expected
 ):
     pytest.importorskip("qcsc_prefect_dice")
-    from sqd_dice import create_blocks as dice
+    from sqd import create_blocks_dice as dice
 
     path = _dice_config(tmp_path, profile)
     path.write_text(path.read_text().replace("[dice]\n", f"[dice]\n{extra}\n", 1))
@@ -178,7 +178,7 @@ def test_dice_mpi_options_default_to_all_ranks(
 
 def test_dice_mpi_options_that_differ_from_the_ranks_fail(monkeypatch, tmp_path):
     pytest.importorskip("qcsc_prefect_dice")
-    from sqd_dice import create_blocks as dice
+    from sqd import create_blocks_dice as dice
 
     monkeypatch.setattr(
         dice, "create_dice_blocks", lambda **kwargs: pytest.fail("no block may be saved")
@@ -192,7 +192,7 @@ def test_dice_mpi_options_that_differ_from_the_ranks_fail(monkeypatch, tmp_path)
 
 def test_dice_runtime_table_rejects_a_key_before_any_block(monkeypatch, tmp_path):
     pytest.importorskip("qcsc_prefect_dice")
-    from sqd_dice import create_blocks as dice
+    from sqd import create_blocks_dice as dice
 
     monkeypatch.setattr(
         dice, "create_dice_blocks", lambda **kwargs: pytest.fail("no block may be saved")

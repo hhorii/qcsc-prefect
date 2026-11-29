@@ -14,7 +14,7 @@ pytest.importorskip("qiskit_addon_sqd")
 from pydantic import BaseModel, Field  # noqa: E402
 from qiskit_addon_sqd.counts import bit_array_to_arrays, generate_bit_array_uniform  # noqa: E402
 from qiskit_addon_sqd.fermion import SCIResult, SCIState  # noqa: E402
-from sqd_common import recovery  # noqa: E402
+from sqd import recovery  # noqa: E402
 
 NORB, NELEC = 6, (2, 2)
 

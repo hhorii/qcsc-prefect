@@ -19,14 +19,19 @@ import pytest
 for _mod in ("prefect", "ffsim", "pydantic_numpy", "pyscf", "qiskit_addon_sqd"):
     pytest.importorskip(_mod)
 
-import qcsc_workflow_utility.chem as chem  # noqa: E402
 from qiskit_addon_sqd.fermion import SCIResult, solve_fermion  # noqa: E402
-from sqd_common import flow, main, postprocess, sampling  # noqa: E402
-from sqd_common.advanced import AdvancedSettings  # noqa: E402
-from sqd_common.flow_params import FlowParameters  # noqa: E402
+from sqd import (  # noqa: E402
+    chem,  # noqa: E402
+    flow,
+    main,
+    postprocess,
+    sampling,
+)
+from sqd.advanced import AdvancedSettings  # noqa: E402
+from sqd.flow_params import FlowParameters  # noqa: E402
 
 LIH = "Li 0 0 0; H 0 0 1.6"
-LOGGER = logging.getLogger("sqd_common.main.test")
+LOGGER = logging.getLogger("sqd.main.test")
 SQD = Path(__file__).resolve().parents[1]
 
 

@@ -10,7 +10,7 @@ from .transpilation import TRANSPILER, prepare, transpile_config
 def walker_seed(random_seed: int, trial_index: int, walker_index: int) -> int:
     """Seed of one walker: ``random_seed`` plus a pairing of the two indices.
 
-    The source (3968e58) uses it for the random bitstrings and for the walker's recovery and
+    The source uses it for the random bitstrings and for the walker's recovery and
     subsampling generator, so that random and device sampling are controlled the same way.
     """
     return int(

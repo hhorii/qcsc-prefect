@@ -11,25 +11,18 @@ Their internals may change without notice.
 | [`sqd_de`](./sqd_de/README.md) | SQD with differential evolution of the circuit parameters | closed | RHF | SBD, DICE |
 | [`uhf-sqd`](./uhf-sqd/README.md) | The `sqd_de` loop on a broken-symmetry UHF reference | closed | UHF | unrestricted SBD |
 
-Code shared by the workflows lives next to them:
-
-- [`qcsc_workflow_utility`](./qcsc_workflow_utility): chemistry helpers (RHF and UHF references,
-  integrals, FCIDUMP) and solver block helpers.
-
 ## Adding a Workflow
 
 Add your workflow as a new directory under `algorithms/`, with its own `pyproject.toml`.
-Declare toolkit packages and shared code by name, and point uv at them with relative path
-sources, as the existing workflows do:
+Declare the toolkit packages by name, and point uv at them with relative path sources, as the
+existing workflows do:
 
 ```toml
 [project]
 dependencies = [
     "qcsc-prefect-qiskit",
-    "qcsc_workflow_utility",
 ]
 
 [tool.uv.sources]
 qcsc-prefect-qiskit = { path = "../../packages/qcsc-prefect-qiskit", editable = true }
-qcsc_workflow_utility = { path = "../qcsc_workflow_utility", editable = true }
 ```

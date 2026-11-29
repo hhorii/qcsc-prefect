@@ -1,9 +1,8 @@
 """The device path of walker_sqd: reset mitigation and the saved sample pool.
 
-The pool is the source's (kunalroy332/qcsc-prefect at 3968e58: b9023b1, d3d97b0, 3968e58): a
-compressed npz with packed_bits, num_bits, num_shots and a JSON ref_meta, written before any
-diagonalization. ref_meta has the source's five keys with fcidump_sha256 filled, plus
-reference_cache_key and bit_layout.
+The pool is the source's: a compressed npz with packed_bits, num_bits, num_shots and a JSON
+ref_meta, written before any diagonalization. ref_meta has the source's five keys with
+fcidump_sha256 filled, plus reference_cache_key and bit_layout.
 """
 
 from __future__ import annotations

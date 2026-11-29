@@ -223,7 +223,7 @@ The workflow uses two Python environments, and the solvers run outside both:
 | Environment | Where | Holds |
 | --- | --- | --- |
 | `~/venv/qcsc-host` | workflow host | Prefect, the qcsc-prefect packages and this workflow (see [Install](#install)) |
-| `~/venv/qcsc-node` | compute nodes, for `scheduler = "slurm"` | the QRMI worker: QRMI with `task_runner`, `qcsc-prefect-qiskit` and `sqd_common` |
+| `~/venv/qcsc-node` | compute nodes, for `scheduler = "slurm"` | the QRMI worker: QRMI with `task_runner`, `qcsc-prefect-qiskit` and `sqd` |
 
 The [setup guide](https://quantum.cloud.ibm.com/docs/en/guides/qcsc-prefect-setup) creates both. To create the workflow host environment
 yourself, run `uv venv ~/venv/qcsc-host -p 3.12` and install as in [Install](#install). For
@@ -260,7 +260,6 @@ uv pip install --no-deps \
   -e packages/qcsc-prefect-core -e packages/qcsc-prefect-adapters \
   -e packages/qcsc-prefect-blocks -e packages/qcsc-prefect-executor \
   -e 'packages/qcsc-prefect-qiskit[slurm]' -e packages/qcsc-prefect-fulqrum
-uv pip install -e algorithms/qcsc_workflow_utility
 uv pip install -e algorithms/sqd          # fulqrum
 ```
 
@@ -380,7 +379,7 @@ Settings block. Then start a run of the `sqd` deployment with
 | 5. Advanced SQD settings | `[sqd_advanced]`: the Advanced SQD Settings block |
 | 6. Block overrides | `[advanced]`: block names, `runtime_block_name`, `advanced_block_name`, `timeout_seconds` |
 
-The system profile, `sqd_common/profiles/<profile>.toml` or your own file given by path,
+The system profile, `sqd/profiles/<profile>.toml` or your own file given by path,
 holds the scheduler settings: `hpc_target`, `resource_class`, `launcher`, `num_nodes`,
 `mpiprocs`, `ompthreads`, `gpus_per_node`, `walltime`, `modules`, `pre_commands`,
 `environments`, the fulqrum `backend`, the `fugaku_*` keys, the DICE and SBD MPI
@@ -430,7 +429,7 @@ With `quantum_source = "real-device"`, the flow loads the `QrmiRuntimeBlock` nam
 `sampling.runtime_block_name` and sends the LUCJ circuit untranspiled in one
 `sampler()` call. The ffsim pre-init passes run in the workflow process (the
 runtime's `prepare` hook), and the remaining ffsim gates are expanded for QPY. The
-SQD compilation hook `sqd_common.transpile:transpile_for_target` then compiles the
+SQD compilation hook `sqd.transpile:transpile_for_target` then compiles the
 circuit against the actual Target: the preset stages plus the SABRE layout search of
 the Advanced SQD Settings block, with a fixed transpiler seed. The flow sets these hooks and
 their configuration, so the block's `transpiler` and `transpile_config` are not used.
@@ -452,7 +451,7 @@ runs depends on the block's scheduler:
   ```bash
   uv pip install -e packages/qcsc-prefect-qiskit
   uv pip install --no-deps -e algorithms/sqd
-  python -c "import qrmi, qcsc_prefect.integrations.qiskit.qrmi.worker, sqd_common.transpile"
+  python -c "import qrmi, qcsc_prefect.integrations.qiskit.qrmi.worker, sqd.transpile"
   which python task_runner
   ```
 
@@ -510,7 +509,7 @@ uv run pytest algorithms/sqd/tests
 ```
 
 Tests skip when their dependencies are missing. The flow tests need `ffsim` and
-`qcsc_workflow_utility`; the fulqrum comparison needs a fulqrum
+`pyscf`; the fulqrum comparison needs a fulqrum
 build. `test_sqd_flow.py` runs the flow with each solver stand-in.
 `test_sqd_common_flow.py` checks that each stage receives the exact object the
 previous stage returned, which is what the Prefect graph arrows depend on.

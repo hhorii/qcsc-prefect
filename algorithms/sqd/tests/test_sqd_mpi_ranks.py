@@ -1,9 +1,9 @@
-"""``sqd_common.mpi_ranks``: the launcher's rank count must match ``num_nodes x mpiprocs``."""
+"""``sqd.mpi_ranks``: the launcher's rank count must match ``num_nodes x mpiprocs``."""
 
 from __future__ import annotations
 
 import pytest
-from sqd_common.mpi_ranks import check_rank_count, max_proc_per_node, mpi_rank_count
+from sqd.mpi_ranks import check_rank_count, max_proc_per_node, mpi_rank_count
 
 
 @pytest.mark.parametrize(

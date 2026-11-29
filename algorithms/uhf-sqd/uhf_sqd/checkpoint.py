@@ -1,10 +1,8 @@
 """Checkpoint of a walker's configuration-recovery loop, so a long recovery can resume.
 
-The checkpoint is kunalroy332's design, ported from kunalroy332/qcsc-prefect main at 149c564
-(``algorithms/sbd/sbd/sqd.py``; commits 4a60460, dbf25c9 and 34d89f2 by kunalroy332, and 73aa034
-by Boseong Kim for the per-spin carryover): after every recovery step
-the walker writes ``ckpt_t<trial>_w<walker>.npz`` atomically, and a later run that finds it
-continues with the next step. Two things differ from the source:
+The checkpoint is kunalroy332's design, with the per-spin carryover by Boseong Kim: after every
+recovery step the walker writes ``ckpt_t<trial>_w<walker>.npz`` atomically, and a later run that
+finds it continues with the next step. Two things differ from the source:
 
 - **The whole loop state is kept**, so that a resumed run makes the same draws and reaches the
   same energies as an uninterrupted one. The source kept the occupancies, the best energy and the

@@ -2,7 +2,7 @@
 
 The workflow's ``quantum_sampling`` task body submits the upstream QRMI worker
 through the blocks built by ``sqd-create-blocks``. The job compiles the
-LUCJ circuit on the compute node with ``sqd_common.transpile`` and decodes the
+LUCJ circuit on the compute node with ``sqd.transpile`` and decodes the
 result on the host. Only the QPU side is faked, so no QPU or QRMI endpoint is
 contacted:
 
@@ -53,25 +53,25 @@ for _mod in ("ffsim", "pydantic_numpy", "pyscf"):
     pytest.importorskip(_mod)
 pytest.importorskip("qcsc_prefect.integrations.qiskit.qrmi")
 
-import qcsc_workflow_utility.chem as chem  # noqa: E402
 from qcsc_prefect.integrations.qiskit.qrmi import runtime as runtime_mod  # noqa: E402
 from qcsc_prefect_executor import from_blocks  # noqa: E402
 from qcsc_prefect_executor.slurm import run as slurm_run  # noqa: E402
 from qcsc_prefect_fulqrum import block_utils  # noqa: E402
 from qiskit.primitives.containers import BitArray  # noqa: E402
-from sqd_common import (  # noqa: E402
+from sqd import (  # noqa: E402
+    chem,  # noqa: E402
     lucj,
     qrmi_blocks,  # noqa: E402
     sampling,
 )
-from sqd_common.advanced import AdvancedSettings  # noqa: E402
-from sqd_common.block_config import load_block_config  # noqa: E402
-from sqd_common.flow_params import (  # noqa: E402
+from sqd import create_blocks_fulqrum as create_blocks  # noqa: E402
+from sqd.advanced import AdvancedSettings  # noqa: E402
+from sqd.block_config import load_block_config  # noqa: E402
+from sqd.flow_params import (  # noqa: E402
     CircuitParameters,
     SamplingParameters,
 )
-from sqd_common.qrmi import TRANSPILER  # noqa: E402
-from sqd_fulqrum import create_blocks  # noqa: E402
+from sqd.qrmi import TRANSPILER  # noqa: E402
 
 SQD = Path(__file__).resolve().parents[1]
 REPO = SQD.parents[1]
@@ -81,8 +81,8 @@ NODE_PYTHON = os.getenv("SQD_QRMI_SLURM_PYTHON", sys.executable)
 TIMEOUT = float(os.getenv("FULQRUM_SLURM_TIMEOUT", "600"))
 RESOURCE = "fake_qpu"
 SHOTS = 200
-HEAVY = ("ffsim", "prefect_qiskit", "qcsc_prefect_fulqrum", "qcsc_workflow_utility", "pyscf")
-LOGGER = logging.getLogger("sqd_common.qrmi_slurm_test")
+HEAVY = ("ffsim", "prefect_qiskit", "qcsc_prefect_fulqrum", "pyscf")
+LOGGER = logging.getLogger("sqd.qrmi_slurm_test")
 
 FAKE_QRMI = """\
 import atexit, json, sys
@@ -216,7 +216,11 @@ def qrmi_runtime(monkeypatch):
         "environments": {
             # Only the worker, the hook and the fake QRMI: no ffsim, fulqrum or workflow.
             "PYTHONPATH": os.pathsep.join(
-                [str(site), str(REPO / "packages" / "qcsc-prefect-qiskit" / "src"), str(SQD)]
+                [
+                    str(site),
+                    str(REPO / "packages" / "qcsc-prefect-qiskit" / "src"),
+                    str(SQD),
+                ]
             ),
             "PYTHONDONTWRITEBYTECODE": "1",
             # What SPANK sets after it acquires the Batch for --qpu=fake_qpu.
@@ -305,7 +309,7 @@ def test_qrmi_sampling_compiles_on_the_node_through_slurm(qrmi_runtime, caplog):
     assert "crn:v1:testbed" not in script
     assert not any("APIKEY" in key for key in qrmi_env)
     loaded = set(json.loads((job_dir / "node_modules.json").read_text()))
-    assert "sqd_common" in loaded
+    assert "sqd" in loaded
     assert loaded.isdisjoint(HEAVY), sorted(loaded & set(HEAVY))
     assert "Compiled on the compute node:" in caplog.text
     # task_runner's log reaches the job's output through the worker.

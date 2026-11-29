@@ -25,8 +25,8 @@ from qiskit.transpiler.passes import (
 )
 from qiskit.transpiler.passmanager import PassManager
 from qiskit_ibm_runtime.transpiler.passes import FoldRzzAngle
-from skqd_dice import main
-from skqd_dice import transpilation as hook
+from skqd import main
+from skqd import transpilation as hook
 
 NORB = 3
 NUM_QUBITS = 2 * NORB + 4

@@ -1,4 +1,4 @@
-"""``sqd_sbd.create_blocks``: the SBD blocks from the profiles and the ``[sbd]`` table."""
+"""``sqd.create_blocks_sbd``: the SBD blocks from the profiles and the ``[sbd]`` table."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import types
 from pathlib import Path
 
 import pytest
-from sqd_common.block_config import load_block_config
-from sqd_sbd import create_blocks
+from sqd import create_blocks_sbd as create_blocks
+from sqd.block_config import load_block_config
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "sqd_blocks.example.toml"
 SBD_EXECUTABLE = "/path/to/qcsc-prefect/packages/qcsc-prefect-sbd/native/diag"
@@ -303,7 +303,7 @@ def test_dry_run_prints_settings_without_prefect(tmp_path, capsys):
 
 
 def test_dry_run_with_the_example_qrmi_table(tmp_path, capsys):
-    """Needs the top-level python_executable that sqd_common.qrmi_blocks reads."""
+    """Needs the top-level python_executable that sqd.qrmi_blocks reads."""
     create_blocks.main(["--config", str(_sbd_config(tmp_path, qrmi=True)), "--dry-run"])
     printed = json.loads(capsys.readouterr().out)
     assert set(printed) == {"blocks", "qrmi_blocks", "runtime_block", "advanced_block"}

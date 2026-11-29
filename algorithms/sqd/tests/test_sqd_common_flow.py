@@ -1,4 +1,4 @@
-"""Data-flow wiring of the shared SQD flow body (``sqd_common.flow``).
+"""Data-flow wiring of the shared SQD flow body (``sqd.flow``).
 
 Prefect draws an edge between two tasks only when one task's return value is
 passed unchanged into the other. These tests replace every task with a stub
@@ -19,11 +19,11 @@ from qrmi_stubs import QrmiBlockStub
 for _mod in ("ffsim", "pydantic_numpy", "pyscf", "qiskit_addon_sqd"):
     pytest.importorskip(_mod)
 
-from sqd_common import flow, sampling, solvers, topology  # noqa: E402
-from sqd_common.advanced import AdvancedSettings  # noqa: E402
-from sqd_common.flow_params import FlowParameters  # noqa: E402
+from sqd import flow, sampling, solvers, topology  # noqa: E402
+from sqd.advanced import AdvancedSettings  # noqa: E402
+from sqd.flow_params import FlowParameters  # noqa: E402
 
-LOGGER = logging.getLogger("sqd_common.flow.test")
+LOGGER = logging.getLogger("sqd.flow.test")
 
 
 class _Task:
@@ -273,9 +273,11 @@ def test_sbd_with_spin_sq_fails_before_sampling(stages):
 @pytest.fixture
 def sbd_checks(monkeypatch):
     """A ``qcsc_prefect_sbd.check_sbd_input`` that records its arguments."""
+    subspace = pytest.importorskip("qcsc_prefect_sbd.subspace")
     calls = []
     module = types.ModuleType("qcsc_prefect_sbd")
     module.check_sbd_input = lambda **kwargs: calls.append(kwargs)
+    module.to_sbd_subspace = subspace.to_sbd_subspace
     monkeypatch.setitem(sys.modules, "qcsc_prefect_sbd", module)
     return calls
 
@@ -408,7 +410,7 @@ def test_the_advanced_transpiler_reaches_execute(stages):
 
 
 def test_a_missing_advanced_block_falls_back_only_for_the_default_name(monkeypatch):
-    from sqd_common import advanced
+    from sqd import advanced
 
     async def missing(name):
         raise ValueError(f"Unable to find block document named {name}")

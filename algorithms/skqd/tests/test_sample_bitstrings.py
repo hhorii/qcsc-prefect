@@ -14,8 +14,8 @@ from qcsc_prefect.integrations.qiskit.qrmi.compile import compile_pubs
 from qiskit.primitives import PrimitiveResult, SamplerPubResult
 from qiskit.primitives.containers import BitArray, DataBin
 from qiskit.providers.fake_provider import GenericBackendV2
-from skqd_dice import main
-from skqd_dice.transpilation import TRANSPILER
+from skqd import main
+from skqd.transpilation import TRANSPILER
 
 NORB = 3
 SHOTS = 8

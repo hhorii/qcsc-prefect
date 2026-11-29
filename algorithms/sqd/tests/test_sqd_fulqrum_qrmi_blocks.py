@@ -7,9 +7,9 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from sqd_common import qrmi_blocks  # noqa: E402
-from sqd_common.block_config import load_block_config
-from sqd_fulqrum import create_blocks
+from sqd import create_blocks_fulqrum as create_blocks
+from sqd import qrmi_blocks  # noqa: E402
+from sqd.block_config import load_block_config
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "sqd_blocks.example.toml"
 NODE_PYTHON = "~/venv/qcsc-node/bin/python"

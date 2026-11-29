@@ -24,7 +24,6 @@ uv pip install --no-deps \
   -e packages/qcsc-prefect-dice \
   -e packages/qcsc-prefect-qiskit
 
-uv pip install -e algorithms/qcsc_workflow_utility
 uv pip install -e algorithms/skqd
 ```
 
@@ -91,7 +90,7 @@ With `quantum_source = "real-device"`, the flow loads the `QrmiRuntimeBlock` nam
 `i` belongs to circuit `i`.
 
 The circuits are sent before transpilation. The runtime transpiles each one against the
-actual Target with the SKQD hook `skqd_dice.transpilation:transpile`, using the
+actual Target with the SKQD hook `skqd.transpilation:transpile`, using the
 optimization level and SABRE settings in the `circuit` parameters. The flow sets this
 hook and its configuration, so the block's `transpiler` and `transpile_config` are not
 used. Where the hook runs depends on the block's scheduler:

@@ -14,7 +14,9 @@ dependencies = [
     "pydantic_numpy",
     "qcsc-prefect-qiskit",
     "qcsc-prefect-sbd",
-    "qcsc_workflow_utility",
+    "numpy",
+    "pydantic",
+    "pyscf",
     "qiskit-ibm-runtime",
 ]
 
@@ -25,7 +27,6 @@ qcsc-prefect-blocks = { path = "../../packages/qcsc-prefect-blocks", editable = 
 qcsc-prefect-executor = { path = "../../packages/qcsc-prefect-executor", editable = true }
 qcsc-prefect-qiskit = { path = "../../packages/qcsc-prefect-qiskit", editable = true }
 qcsc-prefect-sbd = { path = "../../packages/qcsc-prefect-sbd", editable = true }
-qcsc_workflow_utility = { path = "../qcsc_workflow_utility", editable = true }
 
 [tool.setuptools]
 packages = ["uhf_sqd"]

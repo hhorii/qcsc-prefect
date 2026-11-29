@@ -1,4 +1,4 @@
-"""Default block names of the SQD workflow (``sqd_common.block_names``)."""
+"""Default block names of the SQD workflow (``sqd.block_names``)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("prefect")
 
-from sqd_common import block_names  # noqa: E402
+from sqd import block_names  # noqa: E402
 
 
 @pytest.mark.parametrize(

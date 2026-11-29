@@ -15,8 +15,8 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python exec.py <params.json>")
 
-    from sqd_common.flow_params import FlowParameters
-    from sqd_common.main import sqd
+    from sqd.flow_params import FlowParameters
+    from sqd.main import sqd
 
     json_file = Path(sys.argv[1]).expanduser().resolve()
     params = FlowParameters.model_validate_json(json_file.read_text())

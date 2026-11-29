@@ -85,7 +85,6 @@ jobs:
             -e packages/qcsc-prefect-qiskit \
             -e packages/qcsc-prefect-sbd \
             -e packages/qcsc-prefect-fulqrum \
-            -e algorithms/qcsc_workflow_utility \
             -e "algorithms/sqd[all]" \
             -e algorithms/skqd \
             -e algorithms/sqd_de \

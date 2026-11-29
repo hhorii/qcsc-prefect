@@ -106,8 +106,8 @@ From the repository root, in your Python environment:
 uv pip install -e algorithms/uhf-sqd
 ```
 
-This installs the `uhf_sqd` package and its local dependencies: `qcsc-prefect-sbd`,
-`qcsc-prefect-qiskit` and `qcsc_workflow_utility`. It also installs two commands,
+This installs the `uhf_sqd` package and its local dependencies `qcsc-prefect-sbd`
+and `qcsc-prefect-qiskit`. It also installs two commands,
 `uhf-sqd-create-blocks` and `uhf-sqd-deploy`.
 
 ### Step 2. Build the unrestricted SBD driver

@@ -25,23 +25,29 @@ from pyscf import lib  # noqa: E402
 from qcsc_prefect.integrations.qiskit.qrmi import runtime as runtime_mod  # noqa: E402
 from qcsc_prefect.integrations.qiskit.qrmi.worker import validate_isa  # noqa: E402
 from qcsc_prefect_executor import from_blocks  # noqa: E402
-from qcsc_workflow_utility import chem  # noqa: E402
 from qiskit import QuantumCircuit, qpy  # noqa: E402
 from qiskit.primitives import PrimitiveResult, SamplerPubResult  # noqa: E402
 from qiskit.primitives.containers import BitArray, DataBin  # noqa: E402
 from qiskit.providers.fake_provider import GenericBackendV2  # noqa: E402
 from qiskit.quantum_info import Statevector  # noqa: E402
 from qiskit_ibm_runtime import RuntimeEncoder  # noqa: E402
-from sqd_common import flow, lucj, postprocess, sampling, topology  # noqa: E402
-from sqd_common.advanced import AdvancedSettings  # noqa: E402
-from sqd_common.flow_params import (  # noqa: E402
+from sqd import (  # noqa: E402
+    chem,  # noqa: E402
+    flow,
+    lucj,
+    postprocess,
+    sampling,
+    topology,
+)
+from sqd.advanced import AdvancedSettings  # noqa: E402
+from sqd.flow_params import (  # noqa: E402
     CircuitParameters,
     FlowParameters,
     SamplingParameters,
 )
-from sqd_common.main import ARTIFACT_KEY, sqd  # noqa: E402
-from sqd_common.qrmi import TRANSPILER, make_qrmi_runtime, prepare_sampler_circuit  # noqa: E402
-from sqd_common.transpile import transpile_for_target, two_qubit_depth  # noqa: E402
+from sqd.main import ARTIFACT_KEY, sqd  # noqa: E402
+from sqd.qrmi import TRANSPILER, make_qrmi_runtime, prepare_sampler_circuit  # noqa: E402
+from sqd.transpile import transpile_for_target, two_qubit_depth  # noqa: E402
 
 LOGGER = logging.getLogger(__name__)
 
@@ -140,9 +146,9 @@ def test_node_hook_imports_neither_ffsim_nor_prefect():
     """The compute node needs only Qiskit and qiskit-ibm-runtime for the hook."""
     sqd_root = Path(lucj.__file__).resolve().parents[1]
     code = (
-        "import sys; import sqd_common.transpile; "
+        "import sys; import sqd.transpile; "
         "heavy = {'ffsim', 'prefect', 'prefect_qiskit', 'qcsc_prefect_fulqrum', "
-        "'qcsc_workflow_utility', 'pyscf', 'qiskit_addon_sqd'}; "
+        "'pyscf', 'qiskit_addon_sqd'}; "
         "print(sorted(heavy & {m.split('.')[0] for m in sys.modules}))"
     )
     # -B: do not write __pycache__ into the source tree.
@@ -242,7 +248,7 @@ def test_sampler_qrmi_qpy_handoff_and_reset_postselection(tmp_path, monkeypatch,
         calls.append(kwargs)
         work_dir = kwargs["work_dir"]
         request = json.loads((work_dir / "sampler_request.json").read_text())
-        assert request["transpiler"] == "sqd_common.transpile:transpile_for_target"
+        assert request["transpiler"] == "sqd.transpile:transpile_for_target"
         assert request["resource"] == "test_heron"
         assert request["shots"] == 4
         (hook_config,) = json.loads((work_dir / "transpile_config.json").read_text())
@@ -399,7 +405,7 @@ def test_the_run_form_has_no_qpu_backend():
 
 
 def test_runtime_table_rejects_a_secret_conflicts_and_typos(monkeypatch):
-    from sqd_common import runtime_block
+    from sqd import runtime_block
 
     monkeypatch.setenv("QRMI_IBM_QCS_IAM_APIKEY", "k")
     base = {"scheduler": "iqp", "resource": "ibm_test"}
@@ -430,7 +436,7 @@ LOGIN_BLOCK = dict(
 
 
 def _saved_runtime(monkeypatch, saved_block):
-    from sqd_common import runtime_block
+    from sqd import runtime_block
 
     saved = {}
     monkeypatch.setattr(runtime_block, "_saved_block", lambda name: saved_block)
