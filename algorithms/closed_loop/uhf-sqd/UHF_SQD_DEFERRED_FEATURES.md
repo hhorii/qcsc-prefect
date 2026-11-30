@@ -535,7 +535,8 @@ with `run_task.py`) turns several of these features on.
 ## 17. Examples and data that depend on deferred features
 
 The example of the first release is the NH2 doublet in `data/`, run in every step of the
-tutorial. The source's two examples are deferred:
+tutorial. The source's two examples are deferred, and tracked in
+[#91](https://github.com/qiskit-community/qcsc-prefect/issues/91):
 
 - `examples/sbd_uhf_recover_any_molecule/` (`run_recover.py`, README, `walkthrough.ipynb`) needs
   sections 2 and 3, and uses the AF-group settings (ported as explicit parameters).

@@ -44,7 +44,8 @@ A step-by-step walkthrough on the NH2 doublet in `data/`, from a local run with 
 Slurm, ROQUO GPUs and an IBM Quantum QPU, is in
 [Run the UHF-SQD Closed-loop Workflow](../../../docs/tutorials/run_uhf_sqd_closed_loop_workflow.md).
 NH2 is the example of this release; the source's two examples depend on deferred features
-([UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md), section 17).
+([UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md), section 17) and are tracked in
+[#91](https://github.com/qiskit-community/qcsc-prefect/issues/91).
 
 1. **Install** this directory and its local dependencies, for example
    `uv pip install -e algorithms/closed_loop/uhf-sqd`.
