@@ -84,7 +84,6 @@ MULTI_GPU_SBD = {
 }
 NCCL_DEFINES = [
     "-DSBD_USE_NCCL",
-    "-DSBD_NON_CUDA_AWARE_MPI",
     "-DSBD_THRUST_SAFE_MPI_ALLREDUCE",
     "-DSBD_USE_RANK_DISTRIBUTION",
     "-DSBD_USE_BLOCK_RANK_DISTRIBUTION",
@@ -121,10 +120,26 @@ def test_mpi_builds_the_multi_gpu_driver_with_nccl(tmp_path, uhf):
     assert f"-I{include}" in compile_call
     assert ("-D_UHF" in compile_call) == uhf
     assert "-DSBD_USE_CUBLAS" not in compile_call
+    # A CUDA-aware MPI by default; host staging only on request.
+    assert "-DSBD_NON_CUDA_AWARE_MPI" not in compile_call
     assert f"-L{lib}" in link_call and "-lnccl" in link_call
     assert f"-Wl,-rpath,{lib}" in link_call
     driver = "diag-gpu_uhf-mpi" if uhf else "diag-gpu-mpi"
     assert sorted(p.name for p in native.iterdir() if p.name.startswith("diag")) == [driver]
+
+
+def test_non_cuda_aware_mpi_stages_mpi_through_host_memory_on_request(tmp_path):
+    root, _, _ = nvhpc_with_nccl(tmp_path)
+    _, calls = run_build(
+        tmp_path,
+        "build_sbd_gpu.sh",
+        uhf=True,
+        wrapper="open-mpi",
+        sbd_files=MULTI_GPU_SBD,
+        environment_overrides={"MPI": "1", "NON_CUDA_AWARE_MPI": "1", "NVHPC_ROOT": str(root)},
+    )
+    compile_call = next(call for call in calls if "-c" in call)
+    assert "-DSBD_NON_CUDA_AWARE_MPI" in compile_call
 
 
 def test_mpi_build_stops_without_nccl(tmp_path):
@@ -327,7 +342,9 @@ def run_build(
     environment = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", SBD_DIR=str(dependency))
     environment.pop("SBD_COMMIT", None)
     environment.pop("CCCOM", None)
-    for name in ("UHF", "MPI", "OMPI_CXX", "OMPI_CC", "NVHPC_ROOT", "NCCL_INCLUDE", "NCCL_LIB"):
+    for name in ("UHF", "MPI", "NON_CUDA_AWARE_MPI", "OMPI_CXX", "OMPI_CC", "NVHPC_ROOT"):
+        environment.pop(name, None)
+    for name in ("NCCL_INCLUDE", "NCCL_LIB"):
         environment.pop(name, None)
     if uhf:
         environment["UHF"] = "1"

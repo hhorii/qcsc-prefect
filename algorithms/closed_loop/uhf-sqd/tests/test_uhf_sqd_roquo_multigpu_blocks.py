@@ -110,6 +110,11 @@ def test_one_solve_is_one_job_of_two_ranks_on_two_gpus(blocks, monkeypatch, tmp_
         f"#SBATCH --error={work_dir}/output.err",
     ]
     assert 'export OMP_NUM_THREADS="36"' in lines
+    # The CUDA-aware MPI of the build, on a clean module environment; no hpcx/2.50.
+    assert "module purge" in lines
+    assert "module load gcc/14 nvhpc/26.5 nvhpc-openmpi/26.5" in lines
+    assert not [line for line in lines if line.startswith("module load") and "hpcx" in line]
+    assert 'export UCX_CUDA_IPC_CACHE="y"' in lines
     launch = lines[-1]
     # Every rank sees both GPUs (no --gpu-bind); the driver picks local rank % GPUs.
     assert launch.startswith('srun --mpi=pmix --cpus-per-task=36 "${QCSC_PREFECT_EXECUTABLE}" ')

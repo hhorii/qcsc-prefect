@@ -22,11 +22,14 @@ if [ "${UHF:-0}" = "1" ]; then
 fi
 
 # MPI=1 builds the driver for several GPUs per solve, one MPI rank per GPU: <name>-mpi
-# (diag-gpu-mpi, or diag-gpu_uhf-mpi with UHF=1). It adds NCCL collectives, host-staged MPI
-# (for an MPI that is not CUDA-aware, such as hpcx on ROQUO) and SBD's rank distributions, the
-# defines of the UHF-SQD source's build (kunalroy332/qcsc-prefect 3968e58, there named
-# diag-gpu_uhf-mpi-hpcx250). NCCL is taken from the NVIDIA HPC SDK. -DSBD_USE_CUBLAS is left out,
-# as in the source: Davidson then sums across ranks with NCCL without cuBLAS.
+# (diag-gpu-mpi, or diag-gpu_uhf-mpi with UHF=1). It adds NCCL collectives, the safe Thrust
+# allreduce and SBD's rank distributions. It expects a CUDA-aware MPI, which takes GPU buffers
+# directly. On ROQUO, build and run it with gcc/14 nvhpc/26.5 nvhpc-openmpi/26.5, the stack of
+# the gb-demo SBD application: with hpcx/2.50, two ranks hung in the first Hamiltonian product
+# (2026-11-30), with and without host staging. NON_CUDA_AWARE_MPI=1 stages MPI through host
+# memory (-DSBD_NON_CUDA_AWARE_MPI), as the UHF-SQD source's build did (kunalroy332/qcsc-prefect
+# 3968e58, there diag-gpu_uhf-mpi-hpcx250). NCCL is taken from the NVIDIA HPC SDK.
+# -DSBD_USE_CUBLAS is left out: Davidson then sums across ranks with NCCL without cuBLAS.
 if [ "${MPI:-0}" = "1" ]; then
     command -v nvc++ >/dev/null 2>&1 || {
         echo "MPI=1 needs nvc++ on PATH: load the NVIDIA HPC SDK first." >&2; exit 1; }
@@ -43,8 +46,11 @@ if [ "${MPI:-0}" = "1" ]; then
     NCCL_INC_DIR="$(dirname "$NCCL_H")"
     NCCL_LIB_DIR="$(dirname "$NCCL_SO")"
     echo "NCCL: $NCCL_INC_DIR, $NCCL_LIB_DIR"
-    CCFLAGS="$CCFLAGS -DSBD_USE_NCCL -DSBD_NON_CUDA_AWARE_MPI -DSBD_THRUST_SAFE_MPI_ALLREDUCE"
+    CCFLAGS="$CCFLAGS -DSBD_USE_NCCL -DSBD_THRUST_SAFE_MPI_ALLREDUCE"
     CCFLAGS="$CCFLAGS -DSBD_USE_RANK_DISTRIBUTION -DSBD_USE_BLOCK_RANK_DISTRIBUTION"
+    if [ "${NON_CUDA_AWARE_MPI:-0}" = "1" ]; then
+        CCFLAGS="$CCFLAGS -DSBD_NON_CUDA_AWARE_MPI"
+    fi
     CCFLAGS="$CCFLAGS -I$NCCL_INC_DIR"
     SYSLIB="$SYSLIB -L$NCCL_LIB_DIR -Wl,-rpath,$NCCL_LIB_DIR -lnccl"
     OUTBIN="${OUTBIN}-mpi"

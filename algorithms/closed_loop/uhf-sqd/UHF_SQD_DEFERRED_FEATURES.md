@@ -305,11 +305,13 @@ with `run_task.py`) turns several of these features on.
     (2026-11-25) it agrees with the CPU driver within 2.1e-14 Eh on NH2 and H6, and the NH2 flow
     runs with one GPU per solve.
   - `MPI=1` in the same script builds `diag-gpu_uhf-mpi` (the source's
-    `diag-gpu_uhf-mpi-hpcx250`) with the source's defines, NCCL from the NVIDIA HPC SDK, and the
-    check for PR79, PR84 and the NCCL helpers. `uhf_sqd_blocks.roquo-multigpu.example.toml` runs
-    a solve on two GPUs of one node (Step 8 of the tutorial). The build, the blocks and the job
-    script are tested offline, and the CPU driver passes the split-determinant FCI tests on two
-    ranks in CI. **Not yet run on ROQUO.**
+    `diag-gpu_uhf-mpi-hpcx250`) with NCCL from the NVIDIA HPC SDK and the check for PR79, PR84
+    and the NCCL helpers. It expects a CUDA-aware MPI; the source's host staging
+    (`-DSBD_NON_CUDA_AWARE_MPI`) is `NON_CUDA_AWARE_MPI=1`. On ROQUO the source's stack,
+    `hpcx/2.50`, hung with two ranks, with and without host staging; `nvhpc-openmpi/26.5`, the
+    stack of the gb-demo SBD application, gave the one-rank NH2 energy within 1e-14 Eh on two
+    GPUs (2026-11-30). `uhf_sqd_blocks.roquo-multigpu.example.toml` runs a solve on two GPUs of
+    one node (Step 8 of the tutorial); **the flow has not been run on ROQUO yet.**
   - The integral-layout marker and the build-info check of `qcsc-prefect-sbd` apply unchanged.
 - **Not in the first integration.**
   - Several nodes per solve, and GPU sites other than ROQUO.

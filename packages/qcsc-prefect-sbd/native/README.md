@@ -165,9 +165,8 @@ srun --account=<account> --partition=roquo --gpus-per-node=1 --time=01:00:00 --p
 module load cuda/13.2 nvhpc/26.5 && module load hpcx/2.50
 export PATH=/opt/nvidia/hpc_sdk/Linux_aarch64/26.5/compilers/bin:$PATH
 cd packages/qcsc-prefect-sbd/native
-bash build_sbd_gpu.sh                # diag-gpu
-UHF=1 bash build_sbd_gpu.sh          # diag-gpu_uhf
-MPI=1 UHF=1 bash build_sbd_gpu.sh    # diag-gpu_uhf-mpi: several GPUs per solve
+bash build_sbd_gpu.sh            # diag-gpu
+UHF=1 bash build_sbd_gpu.sh      # diag-gpu_uhf
 ```
 
 `hpcx/2.50`'s `mpic++` calls `g++` by default; with `nvc++` on `PATH` the script points it at
@@ -179,25 +178,39 @@ ROQUO on 2026-11-25: `diag-gpu` and `diag-gpu_uhf` built, and the one-rank nativ
 passed on one GB200 GPU.
 
 **Several GPUs per solve (`MPI=1`).** The driver `<name>-mpi` (`diag-gpu-mpi`, or
-`diag-gpu_uhf-mpi` with `UHF=1`) runs one MPI rank per GPU. The UHF-SQD source built it as
-`diag-gpu_uhf-mpi-hpcx250`, with the same defines:
+`diag-gpu_uhf-mpi` with `UHF=1`) runs one MPI rank per GPU. It needs a CUDA-aware MPI. On ROQUO,
+build and run it with `nvhpc-openmpi/26.5`, the MPI of the gb-demo SBD application, not with
+`hpcx/2.50`:
+
+```bash
+srun --account=<account> --partition=roquo --gpus-per-node=1 --time=01:00:00 --pty bash
+module purge && module load gcc/14 nvhpc/26.5 nvhpc-openmpi/26.5
+cd packages/qcsc-prefect-sbd/native
+MPI=1 UHF=1 bash build_sbd_gpu.sh    # diag-gpu_uhf-mpi
+ldd diag-gpu_uhf-mpi | grep -iE "nccl|libmpi|not found"
+exit
+```
+
+With `hpcx/2.50`, two ranks on two GPUs hung in the first Hamiltonian product on 2026-11-30,
+with and without host staging. With `nvhpc-openmpi/26.5`, they gave the one-rank energy within
+1e-14 Eh, with the determinants split over the ranks or not. The defines:
 
 - `-DSBD_USE_NCCL`: NCCL collectives between the GPUs. NCCL comes from the NVIDIA HPC SDK
   (`comm_libs/.../nccl`), found from `nvc++`; set `NCCL_INCLUDE` and `NCCL_LIB` to `nccl.h` and
   `libnccl.so` if it is elsewhere. The driver is linked with an rpath to it.
-- `-DSBD_NON_CUDA_AWARE_MPI -DSBD_THRUST_SAFE_MPI_ALLREDUCE`: MPI messages are staged through
-  host memory, because `hpcx/2.50` is not a CUDA-aware MPI.
-- `-DSBD_USE_RANK_DISTRIBUTION -DSBD_USE_BLOCK_RANK_DISTRIBUTION`: SBD's distribution of the
-  determinants over the ranks.
-- No `-DSBD_USE_CUBLAS`, as in the source: Davidson then sums across ranks with NCCL, without
-  cuBLAS.
+- `-DSBD_THRUST_SAFE_MPI_ALLREDUCE`, and `-DSBD_USE_RANK_DISTRIBUTION
+  -DSBD_USE_BLOCK_RANK_DISTRIBUTION`: SBD's distribution of the determinants over the ranks.
+- `NON_CUDA_AWARE_MPI=1` adds `-DSBD_NON_CUDA_AWARE_MPI`, which stages MPI messages through host
+  memory for an MPI that is not CUDA-aware. The UHF-SQD source built its
+  `diag-gpu_uhf-mpi-hpcx250` this way.
+- No `-DSBD_USE_CUBLAS`: Davidson then sums across ranks with NCCL, without cuBLAS.
 
 The script checks that the SBD checkout has the NCCL helpers and the fixes r-ccs-cms/sbd PR79 (a
 deadlock with a one-rank `h_comm`) and PR84 (an OpenMP livelock); the pinned revision has them.
 It also stops if the driver has unresolved libraries. Ranks are launched with
 `srun --mpi=pmix`; each rank sees every GPU of the job and takes GPU (node-local rank) modulo
 (number of GPUs), printing `[gpu] rank r/n uses CUDA device d`. So the launcher passes no
-`--gpu-bind`. This driver has not been run on ROQUO yet.
+`--gpu-bind`. Only one node has been used.
 
 ### Running the native tests on GPUs
 
@@ -236,12 +249,15 @@ SBD_NATIVE_BINARY="$(realpath diag-gpu)" SBD_NATIVE_UHF_BINARY="$(realpath diag-
 exit
 ```
 
-For the multi-GPU driver, allocate two GPUs and run the two-rank cases: the full space with the
-default grid, and with the alpha or the beta determinants split over the two ranks.
+For the multi-GPU driver, make a launcher with its modules, then allocate two GPUs and run the
+two-rank cases: the full space with the default grid, and with the alpha or the beta
+determinants split over the two ranks.
 
 ```bash
+sed -e 's#module load cuda/13.2 nvhpc/26.5 && module load hpcx/2.50#module purge; module load gcc/14 nvhpc/26.5 nvhpc-openmpi/26.5; export UCX_CUDA_IPC_CACHE=y UCX_CUDA_IPC_CACHE_MAX_SIZE=2G UCX_CUDA_IPC_CACHE_MAX_REGIONS=4096#' \
+  ~/sbd-gpu-launch.sh > ~/sbd-gpu-launch-ompi.sh && chmod +x ~/sbd-gpu-launch-ompi.sh
 salloc --account=<account> --partition=roquo --gpus-per-node=2 --time=00:30:00
-SBD_NATIVE_LAUNCHER=~/sbd-gpu-launch.sh SBD_NATIVE_GPUS=2 SBD_NATIVE_OMP_THREADS=8 \
+SBD_NATIVE_LAUNCHER=~/sbd-gpu-launch-ompi.sh SBD_NATIVE_GPUS=2 SBD_NATIVE_OMP_THREADS=8 \
 SBD_NATIVE_BINARY="$(realpath diag-gpu_uhf-mpi)" SBD_NATIVE_UHF_BINARY="$(realpath diag-gpu_uhf-mpi)" \
   uv run --no-sync python -m pytest ../tests/test_sbd_native_uhf.py \
   -q -k "uhf_driver_full_space and -2] or split" \

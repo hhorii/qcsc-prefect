@@ -407,20 +407,22 @@ be solved. The flow is the same as in Step 7; only the driver and the solver blo
 This is different from running several solves inside one allocation (issue #85): here each solve
 is still one Slurm job, of several GPUs.
 
-> **Not yet run on ROQUO**
+> **Not yet run end to end on ROQUO**
 >
-> The build, the blocks and the job script of this step are tested offline (the job script is
-> rendered in the tests), and the CPU driver passes the split-determinant FCI tests on 2 ranks in
-> CI. The multi-GPU driver has not been run on ROQUO yet.
+> The build, the blocks and the job script of this step are tested offline, and the CPU driver
+> passes the split-determinant FCI tests on 2 ranks in CI. On ROQUO (2026-11-30), a multi-GPU
+> driver built with these defines and `nvhpc-openmpi/26.5` gave the one-rank energy of NH2 within
+> 1e-14 Eh on 2 GPUs, with the grids 1 x 1 x 1, 1 x 1 x 2 and 1 x 2 x 1. The flow below has not
+> been run yet.
 
-**Build `diag-gpu_uhf-mpi` on a compute node**, with the same modules as in Step 7. `MPI=1`
-adds NCCL, which the NVIDIA HPC SDK provides, and stages MPI messages through host memory,
-because `hpcx/2.50` is not a CUDA-aware MPI:
+**Build `diag-gpu_uhf-mpi` on a compute node.** It needs a CUDA-aware MPI. On ROQUO, use
+`nvhpc-openmpi/26.5` (the MPI that the gb-demo SBD application uses), not the `hpcx/2.50` of
+Step 7: with `hpcx/2.50`, two ranks hang in the first Hamiltonian product. `MPI=1` adds NCCL,
+which the NVIDIA HPC SDK provides:
 
 ```bash
 srun --account=<account> --partition=roquo --gpus-per-node=1 --time=01:00:00 --pty bash
-module load cuda/13.2 nvhpc/26.5 && module load hpcx/2.50
-export PATH=/opt/nvidia/hpc_sdk/Linux_aarch64/26.5/compilers/bin:$PATH
+module purge && module load gcc/14 nvhpc/26.5 nvhpc-openmpi/26.5
 cd packages/qcsc-prefect-sbd/native && MPI=1 UHF=1 bash build_sbd_gpu.sh   # -> diag-gpu_uhf-mpi
 exit
 ```
@@ -447,6 +449,7 @@ uhf-sqd-create-blocks uhf_sqd_roquo_multigpu.toml
 | `ompthreads` | 36 | OpenMP threads per rank; ROQUO gives 36 cores per GPU |
 | `task_comm_size`, `adet_comm_size`, `bdet_comm_size` | 1, 1, 2 | SBD's communicator grid; the beta determinants are split over the two ranks. The product must divide the number of ranks |
 | `mpi_options` | `--mpi=pmix`, `--cpus-per-task=36` | `srun` does not take `--cpus-per-task` from `sbatch` (Slurm 22.05 and later) |
+| `pre_commands`, `environments` | `module purge`, then `gcc/14 nvhpc/26.5 nvhpc-openmpi/26.5`; `UCX_CUDA_IPC_CACHE*` | the MPI the driver was built with, and its GPU-to-GPU transfers, as in gb-demo |
 | block names | `sbd-uhf-solver-roquo-multigpu` and others | the blocks of Step 7 stay as they are |
 
 Each rank sees every GPU of the job, and the driver takes GPU (node-local rank) modulo (number of
@@ -667,6 +670,15 @@ another name, refer to the existing Block by name in the flow parameters, or add
 
 Check the Davidson settings first (the note in Step 3), then `sqd_dim`. With
 `sqd_dim` smaller than the whole space, raise `n_recovery_steps` and `n_batches`.
+
+### `Fatal Python error: Illegal instruction` in PySCF on a login node
+
+On a virtual login node, such as ROQUO's, the OpenBLAS that PySCF ships can pick a kernel for an
+old CPU (the stack shows `dgemm_..._OPTERON...`), and its instruction does not exist. Choose the
+kernel for the host CPU before running the flow, for example `export OPENBLAS_CORETYPE=Haswell`
+on a host with AVX2, and remove it in the solver jobs, whose nodes may have another
+architecture: add `"unset OPENBLAS_CORETYPE"` to `pre_commands` in `[solver]`. The
+setting only chooses the BLAS kernels.
 
 ### Site-specific Slurm profiles
 
