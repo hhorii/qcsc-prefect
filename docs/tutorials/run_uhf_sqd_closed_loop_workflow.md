@@ -15,14 +15,15 @@ look familiar. The differences are in the reference, the solver binary and the b
 > |---|---|
 > | Local CPU, `random` source (Steps 3 to 5) | verified bit for bit against the source workflow |
 > | ROQUO, one GPU per solve (Step 7) | run end to end on 2026-11-25 |
-> | ROQUO, several GPUs per solve on one node (Step 8) | **not yet run on ROQUO** |
+> | ROQUO, two GPUs per solve on one node (Step 8) | run end to end on 2026-11-30 |
 > | IBM Quantum QPU through QRMI, `scheduler = "iqp"` (Step 9) | **not yet run on hardware** |
 > | CPU Slurm (Step 6) | documented, **not yet run end to end** |
 > | QRMI through Slurm and SPANK (end of Step 9) | described, not run for `uhf-sqd` |
 >
 > The native CPU driver is compared with FCI in CI on 1 and 2 MPI ranks. The whole workflow has
-> been run with one rank per solve only, except as stated in Step 8. Other GPU sites, several
-> nodes per solve, and running the flow and its solves inside one allocation are not supported.
+> been run with one rank per solve, and with two ranks on two GPUs in Step 8. Other GPU sites,
+> several nodes per solve, and running the flow and its solves inside one allocation are not
+> supported.
 
 ## Prerequisites
 
@@ -398,7 +399,7 @@ Each walker submits its solve as a Slurm job of one GPU. Each job's output begin
 > Step 8. Each solve waits in the queue on its own; running the flow and its solves inside one
 > allocation is not supported yet (issue #85).
 
-### Step 8. Run each solve on several GPUs on ROQUO (not yet run on ROQUO)
+### Step 8. Run each solve on several GPUs on ROQUO
 
 A solve can also use several GPUs of one node, one MPI rank per GPU. SBD then splits the
 determinants over the ranks, so a subspace that does not fit in the memory of one GPU can still
@@ -407,13 +408,6 @@ be solved. The flow is the same as in Step 7; only the driver and the solver blo
 This is different from running several solves inside one allocation (issue #85): here each solve
 is still one Slurm job, of several GPUs.
 
-> **Not yet run end to end on ROQUO**
->
-> The build, the blocks and the job script of this step are tested offline, and the CPU driver
-> passes the split-determinant FCI tests on 2 ranks in CI. On ROQUO (2026-11-30), a multi-GPU
-> driver built with these defines and `nvhpc-openmpi/26.5` gave the one-rank energy of NH2 within
-> 1e-14 Eh on 2 GPUs, with the grids 1 x 1 x 1, 1 x 1 x 2 and 1 x 2 x 1. The flow below has not
-> been run yet.
 
 **Build `diag-gpu_uhf-mpi` on a compute node.** It needs a CUDA-aware MPI. On ROQUO, use
 `nvhpc-openmpi/26.5` (the MPI that the gb-demo SBD application uses), not the `hpcx/2.50` of
@@ -475,6 +469,20 @@ grep -h '^\[gpu\]\|integrals layout' /path/to/work/uhf-sqd-multigpu/job_*/output
 Each job should show `[gpu] rank 0/2 uses CUDA device 0`, `[gpu] rank 1/2 uses CUDA device 1`
 and `[qcsc] integrals layout: SBD_UHF_INTERLEAVED`. The flow returns about -54.8726 Eh for NH2,
 as in Steps 3 and 7.
+
+> **Checked on ROQUO, 2026-11-30** (SBD `95bf45a`, gcc 14, nvhpc 26.5, nvhpc-openmpi 26.5, two
+> ranks on two GB200 GPUs per solve)
+>
+> - **The NH2 flow** above completed with the example config. Its 4 solves ran as 4 two-GPU
+>   jobs, and each job's output shows rank 0 on GPU 0 and rank 1 on GPU 1. Its energy,
+>   -54.87256711207444, differs by 2.1e-14 Eh from the CPU and one-GPU runs.
+> - **Native tests.** The two-rank cases of the native tests pass on two GPUs: the full spaces of
+>   NH2 and broken-symmetry H6 against FCI, with the default grid and with the alpha or the beta
+>   determinants split over the ranks.
+> - **MPI.** Built with `hpcx/2.50` instead, two ranks hung in the first Hamiltonian product,
+>   with and without host staging.
+>
+> Not checked: more than two GPUs per solve, several nodes per solve, and larger molecules.
 
 ### Step 9. Sample on an IBM Quantum QPU (not yet run on hardware)
 

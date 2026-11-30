@@ -40,9 +40,9 @@ The first integration ports the default computation path of the source flow `rik
 The scientific content of that path is preserved, and the PR0 baseline checks that it is.
 
 What the first release has run, and where, is in "Scope of this release" in
-[README.md](README.md): the `random` source on the CPU driver (verified against the source) and
-on one ROQUO GPU per solve. The multi-GPU driver (section 6), the QRMI path and the pool save are
-ported, and are tested offline, but have not been run on ROQUO or on hardware yet.
+[README.md](README.md): the `random` source on the CPU driver (verified against the source), and
+on one or two ROQUO GPUs per solve (section 6). The QRMI path and the pool save are ported and
+tested offline, but have not been run on hardware yet.
 
 **Known limitation kept from the source.** The source's default solver settings (`create_blocks.py`:
 block 4, iteration 1, tolerance 1e-2) do not converge to the exact energy of the subspace. On the
@@ -311,7 +311,9 @@ with `run_task.py`) turns several of these features on.
     `hpcx/2.50`, hung with two ranks, with and without host staging; `nvhpc-openmpi/26.5`, the
     stack of the gb-demo SBD application, gave the one-rank NH2 energy within 1e-14 Eh on two
     GPUs (2026-11-30). `uhf_sqd_blocks.roquo-multigpu.example.toml` runs a solve on two GPUs of
-    one node (Step 8 of the tutorial); **the flow has not been run on ROQUO yet.**
+    one node (Step 8 of the tutorial). On ROQUO (2026-11-30) the two-rank native tests pass on
+    two GPUs, and the NH2 flow ran its 4 solves as two-GPU jobs, each rank on its own GPU, within
+    2.1e-14 Eh of the CPU energy.
   - The integral-layout marker and the build-info check of `qcsc-prefect-sbd` apply unchanged.
 - **Not in the first integration.**
   - Several nodes per solve, and GPU sites other than ROQUO.
@@ -327,8 +329,10 @@ with `run_task.py`) turns several of these features on.
 - **Validation needed.**
   - On one GPU: done on ROQUO (2026-11-25), the native tests (full-space FCI with alpha and beta
     integrals that differ, BS-UHF, and the layout-mismatch tests) and the flow.
-  - On two GPUs: the two-rank native tests with `diag-gpu_uhf-mpi` (native README, "ROQUO"),
-    then Step 8 of the tutorial, whose job output must show each rank on its own GPU.
+  - On two GPUs: done on ROQUO (2026-11-30), the two-rank native tests and Step 8 of the
+    tutorial.
+  - On more GPUs or nodes per solve: not run. The source's warning that the NCCL bootstrap
+    deadlocked at 64 to 100 ranks on `nvhpc-openmpi` is unverified here.
 
 ## 7. ROQUO launcher stack
 

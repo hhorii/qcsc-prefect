@@ -30,10 +30,10 @@ them later, in [UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md).
 
 | | Status in this release |
 |---|---|
-| SBD solver | CPU `diag_uhf`: verified against the source. On ROQUO, `diag-gpu_uhf` with one GPU per solve ([uhf_sqd_blocks.roquo-gpu.example.toml](uhf_sqd_blocks.roquo-gpu.example.toml)): run end to end on 2026-11-25. `diag-gpu_uhf-mpi` with several GPUs of one node per solve ([uhf_sqd_blocks.roquo-multigpu.example.toml](uhf_sqd_blocks.roquo-multigpu.example.toml)): **not yet run on ROQUO**. Other GPU sites and several nodes per solve are not supported |
+| SBD solver | CPU `diag_uhf`: verified against the source. On ROQUO, `diag-gpu_uhf` with one GPU per solve ([uhf_sqd_blocks.roquo-gpu.example.toml](uhf_sqd_blocks.roquo-gpu.example.toml)): run end to end on 2026-11-25. `diag-gpu_uhf-mpi` with two GPUs of one node per solve ([uhf_sqd_blocks.roquo-multigpu.example.toml](uhf_sqd_blocks.roquo-multigpu.example.toml), built with `nvhpc-openmpi/26.5`): run end to end on 2026-11-30. More GPUs per solve are configured the same way but not run; other GPU sites and several nodes per solve are not supported |
 | Quantum source | `random`: verified against the source. `qrmi` on an IBM Quantum QPU with `scheduler = "iqp"`: tested offline with a fake QRMI, **not yet run on hardware**. QRMI through Slurm and SPANK, and `qfw`, are not run for `uhf-sqd` |
 | HPC target | `local`: verified against the source. `slurm`: run end to end on ROQUO with one GPU per solve (2026-11-25). The CPU Slurm procedure is documented but **not yet run end to end** |
-| MPI ranks | The CPU driver is compared with FCI in CI on 1 and 2 ranks, including split determinants. The workflow has run with one rank per solve; runs with more ranks have not been compared with the one-rank result |
+| MPI ranks | The CPU driver is compared with FCI in CI on 1 and 2 ranks, including split determinants. The workflow has run with one rank per solve, and with two ranks on two ROQUO GPUs, whose energy matches the one-rank run within 2.1e-14 Eh. More ranks have not been compared |
 
 Each step of the [tutorial](../../../docs/tutorials/run_uhf_sqd_closed_loop_workflow.md) says
 how far it has been run.

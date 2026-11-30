@@ -191,9 +191,9 @@ ldd diag-gpu_uhf-mpi | grep -iE "nccl|libmpi|not found"
 exit
 ```
 
-With `hpcx/2.50`, two ranks on two GPUs hung in the first Hamiltonian product on 2026-11-30,
-with and without host staging. With `nvhpc-openmpi/26.5`, they gave the one-rank energy within
-1e-14 Eh, with the determinants split over the ranks or not. The defines:
+Checked on ROQUO on 2026-11-30: with `nvhpc-openmpi/26.5`, the two-rank native tests below pass
+on two GPUs, and the UHF-SQD flow runs with two GPUs per solve. With `hpcx/2.50`, two ranks on
+two GPUs hung in the first Hamiltonian product, with and without host staging. The defines:
 
 - `-DSBD_USE_NCCL`: NCCL collectives between the GPUs. NCCL comes from the NVIDIA HPC SDK
   (`comm_libs/.../nccl`), found from `nvc++`; set `NCCL_INCLUDE` and `NCCL_LIB` to `nccl.h` and
@@ -210,7 +210,7 @@ deadlock with a one-rank `h_comm`) and PR84 (an OpenMP livelock); the pinned rev
 It also stops if the driver has unresolved libraries. Ranks are launched with
 `srun --mpi=pmix`; each rank sees every GPU of the job and takes GPU (node-local rank) modulo
 (number of GPUs), printing `[gpu] rank r/n uses CUDA device d`. So the launcher passes no
-`--gpu-bind`. Only one node has been used.
+`--gpu-bind`. Only one node and two GPUs have been used.
 
 ### Running the native tests on GPUs
 
