@@ -636,6 +636,9 @@ cancel it on the dashboard. A job that has finished is never stopped.
 > - **The energy**, -54.87256711207443 Eh, is that of the full space: NH2's 21 x 35
 >   determinants all reached the subspace (dimension 735). So it says nothing about the quality
 >   of the samples.
+> - **With two GPUs per solve.** The same smoke test with the solver block of Step 8 also
+>   completed: a second IQP job, 863 of 1000 shots passed, and the solve ran as one two-GPU job
+>   (grid 1 x 1 x 2), with rank 0 on GPU 0 and rank 1 on GPU 1.
 > - **The runtime block** was an existing `scheduler = "iqp"` block with the API key and the CRN
 >   in its QRMI Resource Config, used as it is. Saving a new block from `qcsc-qrmi login`, as in
 >   step 3, was not part of this run.
