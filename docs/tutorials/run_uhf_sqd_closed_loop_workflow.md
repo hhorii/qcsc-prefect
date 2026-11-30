@@ -16,7 +16,7 @@ look familiar. The differences are in the reference, the solver binary and the b
 > | Local CPU, `random` source (Steps 3 to 5) | verified bit for bit against the source workflow |
 > | ROQUO, one GPU per solve (Step 7) | run end to end on 2026-11-25 |
 > | ROQUO, two GPUs per solve on one node (Step 8) | run end to end on 2026-11-30 |
-> | IBM Quantum QPU through QRMI, `scheduler = "iqp"` (Step 9) | **not yet run on hardware** |
+> | IBM Quantum QPU through QRMI, `scheduler = "iqp"` (Step 9) | smoke test run on ibm_marrakesh on 2026-11-30 |
 > | CPU Slurm (Step 6) | documented, **not yet run end to end** |
 > | QRMI through Slurm and SPANK (end of Step 9) | described, not run for `uhf-sqd` |
 >
@@ -484,20 +484,17 @@ as in Steps 3 and 7.
 >
 > Not checked: more than two GPUs per solve, several nodes per solve, and larger molecules.
 
-### Step 9. Sample on an IBM Quantum QPU (not yet run on hardware)
+### Step 9. Sample on an IBM Quantum QPU
 
 The walkers can sample their LUCJ circuits on an IBM Quantum QPU instead of drawing random bits.
 The first route below is QRMI's direct IQP execution (`scheduler = "iqp"`): QRMI runs in the
 workflow process and submits one IBM Quantum job per walker and trial, without a session. The
 solves use any solver block of the earlier steps.
 
-> **Not yet run on hardware**
->
-> The device path is tested offline: the flow runs on NH2 through the real QRMI source, the IQP
-> runtime and the compile hooks, with a fake QRMI module and the Target of a fake heavy-hex
-> backend (`test_uhf_sqd_device_path.py`). It has not been run on a QPU. The reload of an
-> earlier IBM Quantum job by its ID, checked on hardware for the open-loop `sqd` workflow, is not
-> part of `uhf-sqd`.
+The device path is also tested offline in CI: the flow runs on NH2 through the real QRMI source,
+the IQP runtime and the compile hooks, with a fake QRMI module and the Target of a fake heavy-hex
+backend (`test_uhf_sqd_device_path.py`). Reloading an earlier IBM Quantum job by its ID is a
+feature of the open-loop `sqd` workflow, not of `uhf-sqd`.
 
 **Where it runs.** Sampling and compilation run in the workflow process, so the workflow host
 must be a Linux machine (QRMI publishes Linux wheels only) that reaches the IBM Quantum API and
@@ -551,6 +548,12 @@ Check that the instance can use the backend before any job:
 ```bash
 qcsc-qrmi check --block uhf-sqd-iqp
 ```
+
+A QRMI Runtime block whose scheduler is already `iqp` can be used as it is: name it in the
+source Block of step 4. A block saved before `qcsc-qrmi login` existed may hold the API key and
+the CRN in its QRMI Resource Config field instead; the flow reads them from there.
+`qcsc-qrmi check` reads only the IBM Quantum Instance and Service CRN fields, so it cannot check
+such a block.
 
 **4. Save the source Block.** Put the table in its own file, for example `uhf_sqd_qpu.toml`:
 
@@ -623,6 +626,22 @@ for a quick check.
 
 If the flow process stops while it waits for a job, the job can keep running on IBM Quantum;
 cancel it on the dashboard. A job that has finished is never stopped.
+
+> **Checked on IBM Quantum, 2026-11-30** (the ROQUO login node as the workflow host, the one-GPU
+> solver block of Step 7)
+>
+> - **The smoke test above** completed in 58 s. One IQP job on ibm_marrakesh, 1000 shots;
+>   853 passed the reset test (`shot_retention_rate` 0.853, no fallback). The pool was saved,
+>   and the solve ran on one GPU.
+> - **The energy**, -54.87256711207443 Eh, is that of the full space: NH2's 21 x 35
+>   determinants all reached the subspace (dimension 735). So it says nothing about the quality
+>   of the samples.
+> - **The runtime block** was an existing `scheduler = "iqp"` block with the API key and the CRN
+>   in its QRMI Resource Config, used as it is. Saving a new block from `qcsc-qrmi login`, as in
+>   step 3, was not part of this run.
+>
+> Not checked: several walkers or trials, larger molecules on hardware, and the Slurm/SPANK
+> route below.
 
 **Notes on the device path**
 

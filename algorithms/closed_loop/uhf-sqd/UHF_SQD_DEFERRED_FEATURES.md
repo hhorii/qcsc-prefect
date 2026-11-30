@@ -41,8 +41,8 @@ The scientific content of that path is preserved, and the PR0 baseline checks th
 
 What the first release has run, and where, is in "Scope of this release" in
 [README.md](README.md): the `random` source on the CPU driver (verified against the source), and
-on one or two ROQUO GPUs per solve (section 6). The QRMI path and the pool save are ported and
-tested offline, but have not been run on hardware yet.
+on one or two ROQUO GPUs per solve (section 6). The QRMI path and the pool save are ported,
+tested offline, and run in a one-walker NH2 smoke test on ibm_marrakesh (2026-11-30).
 
 **Known limitation kept from the source.** The source's default solver settings (`create_blocks.py`:
 block 4, iteration 1, tolerance 1e-2) do not converge to the exact energy of the subspace. On the
