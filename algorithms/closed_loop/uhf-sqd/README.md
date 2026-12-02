@@ -183,6 +183,10 @@ The source's loader ignores the extra keys and accepts these files.
 
 ### Diagonalizing a saved pool
 
+Saved-pool recovery and its checkpoints (next section) are kunalroy332's work in the source,
+with contributions by Boseong Kim, ported here; their differences from the source are listed in
+"Differences from the source".
+
 `sampler.saved_samples` lists pools to diagonalize instead of sampling: `file://` URIs or local
 paths, or keys of the `s3-sqd` block, one per walker (walkers past the end of the list use the
 first). The walker then does not load `quantum_source`, and applies no reset mitigation: the pool

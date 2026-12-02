@@ -8,9 +8,10 @@ integrals.
 
 Saved-pool loading (``sampler.saved_samples``) and the recovery checkpoint (``checkpoint_dir``)
 are ported from kunalroy332/qcsc-prefect main at 149c564: the source's ``quantum_source="saved"``
-(b9023b1, e7e1a53) and ``FE4S4_CKPT_DIR`` (4a60460, dbf25c9, 34d89f2, 73aa034). The pool check
-is the source's ``_check_saved_pool`` (3968e58); see :mod:`uhf_sqd.checkpoint` for how the
-checkpoint differs from the source's. Not present (deferred, see ``UHF_SQD_DEFERRED_FEATURES.md``):
+(b9023b1, e7e1a53, by kunalroy332) and ``FE4S4_CKPT_DIR`` (4a60460, dbf25c9, 34d89f2 by
+kunalroy332; 73aa034 by Boseong Kim). The pool check is the source's ``_check_saved_pool``
+(3968e58, by Boseong Kim); see :mod:`uhf_sqd.checkpoint` for how the checkpoint differs from the
+source's. Not present (deferred, see ``UHF_SQD_DEFERRED_FEATURES.md``):
 shot batching, DD/twirling, the error-aware layout, the HCI and recombination boosters, orbital
 optimization and the end-of-walker summary plot.
 """

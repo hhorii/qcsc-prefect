@@ -1,7 +1,8 @@
 """Checkpoint of a walker's configuration-recovery loop, so a long recovery can resume.
 
-Ported from kunalroy332/qcsc-prefect main at 149c564 (``algorithms/sbd/sbd/sqd.py``; commits
-4a60460, dbf25c9, 34d89f2 and, for the per-spin carryover, 73aa034): after every recovery step
+The checkpoint is kunalroy332's design, ported from kunalroy332/qcsc-prefect main at 149c564
+(``algorithms/sbd/sbd/sqd.py``; commits 4a60460, dbf25c9 and 34d89f2 by kunalroy332, and 73aa034
+by Boseong Kim for the per-spin carryover): after every recovery step
 the walker writes ``ckpt_t<trial>_w<walker>.npz`` atomically, and a later run that finds it
 continues with the next step. Two things differ from the source:
 

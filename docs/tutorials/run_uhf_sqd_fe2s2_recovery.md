@@ -11,6 +11,13 @@ It is the first of the two source examples tracked in
 [kunalroy332/qcsc-prefect](https://github.com/kunalroy332/qcsc-prefect) `main` at
 `149c564f44da7a3d00328bec25934d57698049b5`.
 
+> **Credits.** The saved-pool recovery, its checkpoints, this example, its run settings and the
+> expected values are the work of kunalroy332 in kunalroy332/qcsc-prefect, with contributions by
+> Boseong Kim; the FCIDUMP and the sample pools are the paper's Zenodo deposit. This repository
+> ports them into `uhf-sqd`; "Differences from the source" in the
+> [README](https://github.com/qiskit-community/qcsc-prefect/blob/main/algorithms/closed_loop/uhf-sqd/README.md)
+> lists what the port changed.
+
 > **Status (checked on 2026-12-01)**
 >
 > | Run | Paper or author | This tutorial |
