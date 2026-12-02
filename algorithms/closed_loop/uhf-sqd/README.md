@@ -203,10 +203,20 @@ The walker records the pool it read as `saved_samples_path` in the telemetry.
 With `checkpoint_dir`, each walker writes `ckpt_t<trial>_w<walker>.npz` after every recovery
 step, and a later run that finds it continues with the next step. The file holds the whole loop
 state, the walker's random-generator state included, so a resumed run makes the same draws and
-reaches the same energies as an uninterrupted one. It also records its samples, reference,
-`sqd_dim`, `n_batches` and walker seed; a run with other ones refuses it. `n_recovery_steps`
-may grow, which continues a finished run, and the solver block may change. An unreadable file is
-ignored with a warning, and the walker starts from step 0.
+reaches the same energies as an uninterrupted one.
+
+- **What it belongs to.** The file records its samples, reference, `sqd_dim`, `n_batches`, walker
+  seed, and the solver block's Davidson and carryover settings (`block`, `iteration`,
+  `tolerance`, `carryover_ratio`, `carryover_type`). A run with other ones refuses it. Where the
+  solves run (CPU or GPU, grid, executable, block names) may change.
+- **Steps.** A larger `n_recovery_steps` continues a finished run; a smaller one than the steps
+  already completed is refused.
+- **Samples.** The file names the pool its samples are in: the pool a device run saved, or the
+  saved pool it read. A resumed walker reads them from there and does not sample again; a device
+  walker whose checkpoint names no pool (its save failed) stops before it samples. A random
+  source samples again, deterministically. The telemetry records `resumed_from_checkpoint`.
+- An unreadable file is ignored with a warning, and the walker starts from step 0. Each write
+  goes through a temporary file of its own and an atomic rename.
 
 ## Differences from the source
 
@@ -260,7 +270,9 @@ The computation of the ported path is the source's. The only changes are these:
     carryover, the best pass and the trace, and a resumed run gives the uninterrupted run's
     energies; an uninterrupted run is unchanged.
   - The source's flow had no identity check (only its ROQUO launcher had one); here a
-    checkpoint of other samples or settings is refused.
+    checkpoint of other samples, subspace or solver settings, or of more steps than asked, is
+    refused.
+  - The source sampled again on a resumed device run; here the walker reads the pool it saved.
 
 ## Documents of the source
 

@@ -11,9 +11,15 @@ continues with the next step. Two things differ from the source:
   carryover, not the last one, to the next step. Here the file also holds the generator state,
   the carryover of the last step, the best pass and the recovery trace.
 - **The file records what it belongs to** (:func:`resume_key`): the samples, the Hamiltonian and
-  reference, ``sqd_dim``, ``n_batches`` and the walker seed. A run with another key refuses it
-  instead of resuming from it. The source had no such check in the flow. ``n_recovery_steps`` may
-  change, which is how a run adds steps; so may the solver block.
+  reference, ``sqd_dim``, ``n_batches``, the walker seed, the subsampling keywords and the
+  solver's Davidson and carryover settings. A run with another key refuses it instead of
+  resuming from it. The source had no such check in the flow. A larger ``n_recovery_steps``
+  adds steps; a smaller one than the steps already completed is refused. Where the solver runs
+  (its mode, communicator grid, executable and block names) may change.
+- **A device walker resumes from its saved pool.** The file records where the walker's samples
+  are (``samples_uri``: the pool the device run saved, or the saved pool it read). A resumed
+  walker reads them from there and does not sample again; a device walker whose checkpoint has
+  no saved pool stops before it samples.
 
 An unreadable file is ignored with a warning and the walker starts from step 0, as in the source.
 A failed write is logged and never stops the calculation.
@@ -24,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,6 +38,11 @@ from typing import Any
 import numpy as np
 
 FORMAT = "uhf-sqd-recovery-checkpoint/1"
+
+
+# The SBDSolverJob settings that change a solve's result, and so enter the resume key.
+SOLVER_SETTINGS = ("integrals", "block", "iteration", "tolerance", "carryover_ratio")
+SOLVER_SETTINGS += ("carryover_type",)
 
 
 def checkpoint_path(directory: str | os.PathLike, trial_index: int, walker_index: int) -> Path:
@@ -46,8 +58,16 @@ def resume_key(
     sqd_dim: int,
     n_batches: int,
     walker_seed: int,
+    subsampling: dict[str, Any],
+    solver,
 ) -> dict[str, Any]:
-    """What a checkpoint belongs to: the samples, the reference and the subspace settings."""
+    """What a checkpoint belongs to: the samples, the reference, the subspace settings and the
+    solver settings that change the energies.
+
+    ``solver`` is the ``SBDSolverJob``: its integrals, Davidson settings (block, iteration,
+    tolerance) and carryover settings (ratio, type) enter the key. Its mode, grid, executable and
+    block names do not.
+    """
     packed = np.ascontiguousarray(packed_bits, dtype=np.uint8)
     return {
         "samples_sha256": hashlib.sha256(packed.tobytes()).hexdigest(),
@@ -59,6 +79,8 @@ def resume_key(
         "sqd_dim": int(sqd_dim),
         "n_batches": int(n_batches),
         "walker_seed": int(walker_seed),
+        "subsampling": {name: subsampling[name] for name in sorted(subsampling)},
+        "solver": {name: getattr(solver, name, None) for name in SOLVER_SETTINGS},
     }
 
 
@@ -78,6 +100,7 @@ class RecoveryState:
     best_num_post: int = 0
     best_net_dim: int = 0
     recovery_trace: list[dict] = field(default_factory=list)
+    samples_uri: str | None = None
 
 
 def _text(value: Any) -> np.ndarray:
@@ -100,12 +123,14 @@ def save_checkpoint(path: Path, key: dict, state: RecoveryState, logger) -> None
     """Write ``state`` atomically (tmp file, then rename). A failure is logged, never raised."""
     path = Path(path)
     norb = int(key["norb"])
-    tmp = path.with_name(path.name + ".tmp")
     best = state.best_energy
+    tmp = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        # np.savez appends ".npz" to a string path; a file handle keeps the tmp name.
-        with open(tmp, "wb") as fh:
+        # A temporary file of its own in the same directory, then an atomic rename: two writers
+        # never share a temporary file. np.savez on a file handle keeps the file name.
+        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+        with os.fdopen(fd, "wb") as fh:
             np.savez(
                 fh,
                 format=_text(FORMAT),
@@ -123,8 +148,10 @@ def save_checkpoint(path: Path, key: dict, state: RecoveryState, logger) -> None
                 best_num_post=np.int64(state.best_num_post),
                 best_net_dim=np.int64(state.best_net_dim),
                 recovery_trace=_text(state.recovery_trace),
+                samples_uri=_text(state.samples_uri),
             )
         os.replace(tmp, path)
+        tmp = None
         logger.info(
             "[ckpt] wrote %s (next_step=%d, best=%s)",
             path,
@@ -135,6 +162,27 @@ def save_checkpoint(path: Path, key: dict, state: RecoveryState, logger) -> None
         logger.warning(
             "[ckpt] checkpoint save failed (non-fatal): %s: %s", type(exc).__name__, str(exc)[:160]
         )
+    finally:
+        if tmp is not None and os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def checkpoint_samples(path: Path) -> tuple[bool, str | None]:
+    """Whether ``path`` holds a readable checkpoint, and where its samples are.
+
+    Read before the walker samples, so that a resumed device walker reads its saved pool instead
+    of sampling again. An unreadable file counts as no checkpoint, as in :func:`load_checkpoint`.
+    """
+    path = Path(path)
+    if not path.exists():
+        return False, None
+    try:
+        with np.load(path, allow_pickle=False) as ck:
+            if "format" not in ck.files or _json(ck["format"]) != FORMAT:
+                return False, None
+            return True, _json(ck["samples_uri"]) if "samples_uri" in ck.files else None
+    except Exception:
+        return False, None
 
 
 def load_checkpoint(path: Path, key: dict, logger) -> RecoveryState | None:
@@ -167,6 +215,7 @@ def load_checkpoint(path: Path, key: dict, logger) -> RecoveryState | None:
                 best_num_post=int(ck["best_num_post"]),
                 best_net_dim=int(ck["best_net_dim"]),
                 recovery_trace=list(_json(ck["recovery_trace"])),
+                samples_uri=_json(ck["samples_uri"]) if "samples_uri" in ck.files else None,
             )
     except Exception as exc:  # an unreadable checkpoint must never block a fresh start
         logger.warning("[ckpt] ignoring unreadable checkpoint %s (%s)", path, exc)

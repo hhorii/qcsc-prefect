@@ -36,7 +36,14 @@ from qiskit_addon_sqd.configuration_recovery import (
 )
 from qiskit_addon_sqd.counts import bit_array_to_arrays
 
-from .checkpoint import RecoveryState, checkpoint_path, load_checkpoint, resume_key, save_checkpoint
+from .checkpoint import (
+    RecoveryState,
+    checkpoint_path,
+    checkpoint_samples,
+    load_checkpoint,
+    resume_key,
+    save_checkpoint,
+)
 from .data_io import load_npz, save_ndarray
 from .flow_params import CircuitParameters, SamplerParameters
 from .lucj import create_lucj_circuit
@@ -341,6 +348,13 @@ def walker_sqd(
     }
 
     sampler_params = sampler_params or SamplerParameters()
+    # A checkpoint of this walker is looked at before any sampling: a resumed walker reads its
+    # samples from the pool the checkpoint names and does not sample again.
+    ckpt_path = (
+        checkpoint_path(checkpoint_dir, trial_index, walker_index) if checkpoint_dir else None
+    )
+    has_ckpt, ckpt_samples = checkpoint_samples(ckpt_path) if ckpt_path else (False, None)
+    samples_uri: str | None = None
     if sampler_params.saved_samples:
         # Diagonalize a saved pool: no device, no credentials, and no reset mitigation (the pool
         # holds the shots that passed it). One pool per walker; walkers past the end of the list
@@ -359,6 +373,13 @@ def walker_sqd(
             pool_path,
         )
         telemetry["saved_samples_path"] = pool_path
+        samples_uri = pool_path
+    elif ckpt_samples is not None:
+        # Resume: the samples of the checkpointed run, from the pool it saved or read.
+        logger.info("[ckpt] reading the samples of %s from %s", ckpt_path, ckpt_samples)
+        bit_array = load_saved_pool(ckpt_samples, elec_props, logger, allow_mismatch=False)
+        telemetry["raw_samples_path"] = ckpt_samples
+        samples_uri = ckpt_samples
     else:
         source = load_quantum_source(
             quantum_source,
@@ -380,6 +401,12 @@ def walker_sqd(
                 use_reset_mitigation=circuit_params.use_reset_mitigation,
             )
 
+        if has_ckpt and source.requires_circuit:
+            raise ValueError(
+                f"Checkpoint {ckpt_path} names no saved pool, so this device walker cannot resume "
+                "from it without sampling again (the sample pool was not saved). Remove it to "
+                "start the walker from step 0."
+            )
         shots = int(sampler_params.shots)
         logger.info("Sampling from %s (shots=%s).", source.backend_name, shots)
         sampling_start = perf_counter()
@@ -443,6 +470,7 @@ def walker_sqd(
                     ref_meta=_pool_ref_meta_array(elec_props),
                 )
                 telemetry["raw_samples_path"] = pool_path
+                samples_uri = pool_path
                 logger.info(
                     "[persist] %d-shot pool (trial %d walker %d) saved: %s",
                     int(bit_array.num_shots),
@@ -512,11 +540,9 @@ def walker_sqd(
     # Checkpoint / resume (see uhf_sqd.checkpoint): a resumed walker continues with the loop
     # state that the last completed step left, generator state included, so it makes the same
     # draws as an uninterrupted run.
-    ckpt_path = None
     ckpt_key = None
     next_step = 0
-    if checkpoint_dir:
-        ckpt_path = checkpoint_path(checkpoint_dir, trial_index, walker_index)
+    if ckpt_path is not None:
         ckpt_key = resume_key(
             packed_bits=bit_array.array,
             num_bits=bit_array.num_bits,
@@ -524,9 +550,24 @@ def walker_sqd(
             sqd_dim=sqd_dim,
             n_batches=n_batches,
             walker_seed=walker_seed,
+            subsampling=dict(
+                seed_cisd=seed_cisd,
+                seed_budget_frac=seed_budget_frac,
+                recomb_boost=recomb_boost,
+                recomb_max_parents=recomb_max_parents,
+            ),
+            solver=davidson_solver,
         )
         resumed = load_checkpoint(ckpt_path, ckpt_key, logger)
+        if resumed is not None and resumed.next_step > n_recovery_steps:
+            raise ValueError(
+                f"Checkpoint {ckpt_path} has completed {resumed.next_step} recovery steps, more "
+                f"than n_recovery_steps={n_recovery_steps}; its result is not that of "
+                f"{n_recovery_steps} step(s). Use another checkpoint_dir, or set "
+                f"n_recovery_steps to at least {resumed.next_step}."
+            )
         if resumed is not None:
+            telemetry["resumed_from_checkpoint"] = str(ckpt_path)
             next_step = resumed.next_step
             avg_occ = resumed.avg_occ
             carryover, carryover_b = resumed.carryover, resumed.carryover_b
@@ -900,6 +941,7 @@ def walker_sqd(
                     best_num_post=best_num_post,
                     best_net_dim=best_net_dim,
                     recovery_trace=recovery_trace,
+                    samples_uri=samples_uri,
                 ),
                 logger,
             )

@@ -25,9 +25,13 @@ class InputSolver:
     integrals = "unrestricted"
     solver_mode = "cpu"
 
-    def __init__(self, fail_on_call: int | None = None):
+    # The settings that enter a checkpoint's resume key, as on SBDSolverJob.
+    block, iteration, tolerance, carryover_ratio, carryover_type = 4, 1, 1e-2, 0.1, 0
+
+    def __init__(self, fail_on_call: int | None = None, **settings):
         self.calls: list[tuple[list[int], list[int]]] = []
         self.fail_on_call = fail_on_call
+        self.__dict__.update(settings)
 
     async def run(self, *, ci_strings, nelec, norb, **kwargs):
         a = sorted(int(x) for x in np.asarray(ci_strings[0]))
@@ -265,10 +269,123 @@ def test_an_unreadable_checkpoint_starts_the_walker_again(storage, monkeypatch):
     assert any("ignoring unreadable checkpoint" in w for w in logger.warnings)
 
 
-def test_a_device_run_resumes_only_with_the_same_samples(storage, monkeypatch):
-    # A device walker that samples again gets other shots, so its checkpoint does not apply.
+@pytest.mark.parametrize(
+    "setting", [{"block": 20}, {"tolerance": 1e-8}, {"carryover_ratio": 0.5}, {"iteration": 5}]
+)
+def test_a_checkpoint_of_other_solver_settings_is_refused(storage, monkeypatch, setting):
+    # Otherwise a finished checkpoint would return the energy of the old settings.
+    pool = _public_pool(storage)
     ckpt = str(storage / "ckpt")
+    saved_run(monkeypatch, [pool], n_steps=2, checkpoint_dir=ckpt)
+    with pytest.raises(ValueError, match=r"belongs to another run \(solver differ"):
+        saved_run(
+            monkeypatch, [pool], solver=InputSolver(**setting), n_steps=2, checkpoint_dir=ckpt
+        )
+
+
+def test_where_the_solver_runs_may_change(storage, monkeypatch):
+    pool = _public_pool(storage)
+    ckpt = str(storage / "ckpt")
+    saved_run(monkeypatch, [pool], n_steps=1, checkpoint_dir=ckpt)
+    moved = InputSolver(solver_mode="gpu", adet_comm_size=2, root_dir="/elsewhere")
+    _, _, telemetry, _, _ = saved_run(
+        monkeypatch, [pool], solver=moved, n_steps=2, checkpoint_dir=ckpt
+    )
+    assert len(telemetry["recovery_trace"]) == 2 and telemetry["resumed_from_checkpoint"]
+
+
+def test_a_checkpoint_of_more_steps_than_asked_is_refused(storage, monkeypatch):
+    # A finished 3-step checkpoint must not stand in for a 1-step run.
+    pool = _public_pool(storage)
+    ckpt = str(storage / "ckpt")
+    saved_run(monkeypatch, [pool], n_steps=3, checkpoint_dir=ckpt)
+    with pytest.raises(
+        ValueError, match="completed 3 recovery steps, more than n_recovery_steps=1"
+    ):
+        saved_run(monkeypatch, [pool], n_steps=1, checkpoint_dir=ckpt)
+
+
+def test_a_device_walker_resumes_from_its_saved_pool_without_sampling(storage, monkeypatch):
+    energy, carryover, telemetry, solver = device_run(monkeypatch, n_steps=2)
+    ckpt = str(storage / "ckpt")
+    _, _, first, first_solver = device_run(monkeypatch, n_steps=1, checkpoint_dir=ckpt)
+    # Started again: a device that would give other shots, which must not be asked.
+    resumed_solver = InputSolver()
+    other = DeviceSource(*device_samples(seed=5))
+    prepare_walker(monkeypatch, solver=resumed_solver, source=other)
+    (energy2, carryover2), telemetry2 = run_walker(n_steps=2, checkpoint_dir=ckpt)
+    assert other.circuits == []
+    assert first_solver.calls + resumed_solver.calls == solver.calls
+    assert energy2 == energy and _equal_carryover(carryover2, carryover)
+    assert telemetry2["recovery_trace"] == telemetry["recovery_trace"]
+    assert telemetry2["raw_samples_path"] == first["raw_samples_path"]
+
+
+def test_a_device_checkpoint_without_a_pool_stops_before_sampling(storage, monkeypatch):
+    ckpt = str(storage / "ckpt")
+    real_save = sqd.save_ndarray
+
+    def no_pool(file_prefix, **arrays):
+        if file_prefix.startswith("raw_samples_"):
+            raise OSError("storage is full")
+        return real_save(file_prefix=file_prefix, **arrays)
+
+    monkeypatch.setattr(sqd, "save_ndarray", no_pool)
     device_run(monkeypatch, n_steps=1, checkpoint_dir=ckpt)
-    prepare_walker(monkeypatch, solver=InputSolver(), source=DeviceSource(*device_samples(seed=5)))
-    with pytest.raises(ValueError, match="samples_sha256"):
+    other = DeviceSource(*device_samples(seed=5))
+    prepare_walker(monkeypatch, solver=InputSolver(), source=other)
+    with pytest.raises(ValueError, match="names no saved pool"):
         run_walker(n_steps=2, checkpoint_dir=ckpt)
+    assert other.circuits == []
+
+
+def _state(norb=NORB):
+    return checkpoint.RecoveryState(
+        next_step=1,
+        avg_occ=(np.zeros(norb), np.zeros(norb)),
+        carryover=np.zeros((0, norb), dtype=bool),
+        carryover_b=np.zeros((0, norb), dtype=bool),
+        rng_state=np.random.default_rng(0).bit_generator.state,
+        best_energy=-1.0,
+    )
+
+
+class Log:
+    def __init__(self):
+        self.warnings = []
+
+    def info(self, *args):
+        pass
+
+    def warning(self, message, *args):
+        self.warnings.append(message % args)
+
+
+def test_writers_use_temporary_files_of_their_own(tmp_path, monkeypatch):
+    path = tmp_path / "ckpt_t00_w0.npz"
+    key = {"norb": NORB}
+    renamed = []
+    real_replace = checkpoint.os.replace
+
+    def replace(src, dst):
+        renamed.append(src)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(checkpoint.os, "replace", replace)
+    checkpoint.save_checkpoint(path, key, _state(), Log())
+    checkpoint.save_checkpoint(path, key, _state(), Log())
+    assert len(set(renamed)) == 2 and all(str(src).endswith(".tmp") for src in renamed)
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+
+def test_a_failed_write_leaves_no_temporary_file(tmp_path, monkeypatch):
+    path = tmp_path / "ckpt_t00_w0.npz"
+    log = Log()
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(checkpoint.np, "savez", fail)
+    checkpoint.save_checkpoint(path, {"norb": NORB}, _state(), log)
+    assert list(tmp_path.iterdir()) == []
+    assert any("checkpoint save failed" in w for w in log.warnings)

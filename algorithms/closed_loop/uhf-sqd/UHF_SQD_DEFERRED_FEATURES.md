@@ -198,14 +198,18 @@ with `run_task.py`) turns several of these features on.
   - the file keeps the whole loop state, the walker's random-generator state and the last step's
     carryover included, so a resumed run gives the uninterrupted run's energies (the source
     reseeded the generator and fed the best step's carryover to the next step);
-  - it records its samples, reference, `sqd_dim`, `n_batches` and walker seed, and a run with
-    other ones refuses it (the source's flow had no such check).
+  - it records its samples, reference, `sqd_dim`, `n_batches`, walker seed and the solver's
+    Davidson and carryover settings, and a run with other ones, or with fewer steps than it has
+    completed, refuses it (the source's flow had no such check);
+  - a resumed device walker reads the pool it saved instead of sampling again.
   An uninterrupted run is unchanged. An unreadable file is ignored, as in the source. A
   checkpoint written by the source flow is not read (it has no identity record).
 - **Validated.**
   - Tests: a run killed in a solve and started again makes the uninterrupted run's solves and
-    reaches its energies and trace; a finished checkpoint can be extended; other settings or
-    samples are refused; an unreadable file starts the walker again.
+    reaches its energies and trace; a finished checkpoint can be extended but not shortened;
+    other subspace or solver settings, or other samples, are refused; a device walker resumes
+    from its pool without sampling, and stops before sampling when it has none; writers use
+    temporary files of their own; an unreadable file starts the walker again.
   - NH2 with `diag_uhf` (2026-12-01): killed in step 2 of 3 and resumed in a new process, the
     three step energies equal the uninterrupted run's bit for bit.
 

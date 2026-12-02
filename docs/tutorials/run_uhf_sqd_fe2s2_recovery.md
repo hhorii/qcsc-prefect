@@ -19,6 +19,13 @@ It is the first of the two source examples tracked in
 > | One pass, d = 1732 x 1732 = 2,999,824 | about -116.554 to -116.557 Ha | -116.5542447 Ha, 41 s |
 > | 3 recovery steps x 3 K-batches, sqd_dim = 2 x 10^7 | -116.599974 Ha | -116.5999737 Ha, 2.6 h |
 >
+> **These values come from calling the flow body directly, not through Prefect.** On the machine
+> of the check no Prefect server could start (binding a local port was refused), so the flow
+> function `uhf_sqd_de` was called with its tasks run in place and the Prefect blocks, logger
+> and artifacts replaced in memory. Everything that computes (the reference, the pool check,
+> recovery, subsampling, the checkpoint, `SBDSolverJob`, the local executor and `diag_uhf`) was
+> the real code. The commands below, through a Prefect server, have not been run as written yet.
+>
 > The runs used one MPI rank with 12 OpenMP threads on an Apple M5 Max (64 GB), SBD `95bf45a`,
 > qiskit-addon-sqd 0.14.0 and PySCF 2.15.0, with the
 > source's seed and settings; that is why the last row repeats the paper's digits. Recovery draws
@@ -43,10 +50,12 @@ for f in fe2s2.fcidump fe2s2_ibmfez_uhf_pool_500k.npz fe2s2_ibmfez_uhf_pool_100k
          fe2s2_bsuhf.summary.txt checksums.sha256 README.md; do
   curl -fL -o "$f" "https://zenodo.org/api/records/24575580/files/$f/content"
 done
-grep fe2s2 checksums.sha256 | sha256sum -c -     # macOS: shasum -a 256 -c -
+grep -E '  (fe2s2\.fcidump|fe2s2_ibmfez_uhf_pool_(500k|100k)\.npz|fe2s2_bsuhf\.summary\.txt)$' \
+  checksums.sha256 | sha256sum -c -     # macOS: shasum -a 256 -c -
 ```
 
-All four `fe2s2*` lines must say `OK`:
+The four lines must say `OK`. The deposit's `checksums.sha256` also lists files that this
+tutorial does not download, so check only these four:
 
 | File | Bytes | SHA-256 |
 |---|---|---|
@@ -178,9 +187,16 @@ to 43 minutes (the later ones ran slower on this machine), the flow 2.6 hours by
 `ckpt_t00_w0.npz` after every step. If the run stops (a killed job, a wall-time limit), run the
 same call again: the log shows `[ckpt] RESUME from ...: completed N step(s)`, and the walker
 continues with step N+1. The resumed run makes the same draws as an uninterrupted one, so it
-reaches the same energies. A larger `n_recovery_steps` continues a finished run. A checkpoint of
-other samples, another reference, or another `sqd_dim`, `n_batches` or seed is refused; use
-another directory for another setting.
+reaches the same energies.
+
+- A larger `n_recovery_steps` continues a finished run. A smaller one than the steps the
+  checkpoint has completed is refused, because the checkpoint's result is not that of fewer
+  steps.
+- A checkpoint of other samples, another reference, another `sqd_dim`, `n_batches` or seed, or
+  other Davidson or carryover settings of the solver block (`block`, `iteration`, `tolerance`,
+  `carryover_ratio`, `carryover_type`) is refused. Where the solves run may change: CPU or
+  GPU, the communicator grid, the executable, the block names.
+- Use another `checkpoint_dir` for another setting.
 
 ## Pool formats
 
