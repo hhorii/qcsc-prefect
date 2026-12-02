@@ -19,12 +19,14 @@ It is the first of the two source examples tracked in
 > | One pass, d = 1732 x 1732 = 2,999,824 | about -116.554 to -116.557 Ha | -116.5542447 Ha, 41 s |
 > | 3 recovery steps x 3 K-batches, sqd_dim = 2 x 10^7 | -116.599974 Ha | -116.5999737 Ha, 2.6 h |
 >
-> **These values come from calling the flow body directly, not through Prefect.** On the machine
-> of the check no Prefect server could start (binding a local port was refused), so the flow
-> function `uhf_sqd_de` was called with its tasks run in place and the Prefect blocks, logger
-> and artifacts replaced in memory. Everything that computes (the reference, the pool check,
-> recovery, subsampling, the checkpoint, `SBDSolverJob`, the local executor and `diag_uhf`) was
-> the real code. The commands below, through a Prefect server, have not been run as written yet.
+> **How these values were obtained.** The one-pass row was also run through a Prefect server,
+> with the blocks and the call of Steps 2 and 3 (2026-12-02): the same energy to the last digit,
+> in 52 s. The BS-UHF and the 3 x 3 rows come from calling the flow function `uhf_sqd_de`
+> directly, with its tasks run in place and the Prefect blocks, logger and artifacts replaced in
+> memory, because no Prefect server could start on the first machine; everything that computes
+> (the reference, the pool check, recovery, subsampling, the checkpoint, `SBDSolverJob`, the
+> local executor and `diag_uhf`) was the real code. The 3 x 3 run was not repeated through
+> Prefect.
 >
 > The runs used one MPI rank with 12 OpenMP threads on an Apple M5 Max (64 GB), SBD `95bf45a`,
 > qiskit-addon-sqd 0.14.0 and PySCF 2.15.0, with the

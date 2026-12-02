@@ -212,6 +212,10 @@ with `run_task.py`) turns several of these features on.
     temporary files of their own; an unreadable file starts the walker again.
   - NH2 with `diag_uhf` (2026-12-01): killed in step 2 of 3 and resumed in a new process, the
     three step energies equal the uninterrupted run's bit for bit.
+  - Through a Prefect server (2026-12-02): an NH2 pool that the flow saved, read back; the same
+    run killed with SIGKILL after step 1 and started again; both give the device run's three
+    step energies. A shorter run and other Davidson settings are refused. The [2Fe-2S] one pass
+    gives the direct-call energy to the last digit.
 
 ## 4. Active-space manifest input (BS-UNO-AVAS)
 
