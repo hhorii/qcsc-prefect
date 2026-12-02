@@ -4,9 +4,15 @@ Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/sqd.py``),
 The recovery loop (``n_recovery_steps``), the K-batch scheme (``n_batches``), the per-spin
 subsampling and carryover, the telemetry and the stored SQD arrays are the source's. Sampling goes
 through a QuantumSource; the solver is ``qcsc_prefect_sbd.SBDSolverJob`` with unrestricted
-integrals. Not present (deferred, see ``UHF_SQD_DEFERRED_FEATURES.md``): saved-pool loading,
-checkpoints, shot batching, DD/twirling, the error-aware layout, the HCI and recombination
-boosters, orbital optimization and the end-of-walker summary plot.
+integrals.
+
+Saved-pool loading (``sampler.saved_samples``) and the recovery checkpoint (``checkpoint_dir``)
+are ported from kunalroy332/qcsc-prefect main at 149c564: the source's ``quantum_source="saved"``
+(b9023b1, e7e1a53) and ``FE4S4_CKPT_DIR`` (4a60460, dbf25c9, 34d89f2, 73aa034). The pool check
+is the source's ``_check_saved_pool`` (3968e58); see :mod:`uhf_sqd.checkpoint` for how the
+checkpoint differs from the source's. Not present (deferred, see ``UHF_SQD_DEFERRED_FEATURES.md``):
+shot batching, DD/twirling, the error-aware layout, the HCI and recombination boosters, orbital
+optimization and the end-of-walker summary plot.
 """
 
 import asyncio
@@ -30,7 +36,8 @@ from qiskit_addon_sqd.configuration_recovery import (
 )
 from qiskit_addon_sqd.counts import bit_array_to_arrays
 
-from .data_io import save_ndarray
+from .checkpoint import RecoveryState, checkpoint_path, load_checkpoint, resume_key, save_checkpoint
+from .data_io import load_npz, save_ndarray
 from .flow_params import CircuitParameters, SamplerParameters
 from .lucj import create_lucj_circuit
 from .np_type_extension import (
@@ -186,6 +193,102 @@ def _pool_ref_meta_array(elec_props: UHFElectronicProperties) -> np.ndarray:
     return np.array([text], dtype=f"<U{max(2048, len(text))}")
 
 
+def _check_saved_pool(pool_path, num_bits, ref_meta, elec_props, logger, *, allow_mismatch):
+    """Refuse a saved pool that does not belong to the current reference.
+
+    The source's check (3968e58). ``num_bits != 2*norb`` always raises. A pool whose reference
+    record differs from the current one in norb / nelec / fcidump_sha256 / reference_tag / method,
+    or in ``reference_cache_key`` (which also names the broken-symmetry guess), raises unless
+    ``allow_mismatch`` (then warns). A record with another ``bit_layout`` always raises. A pool
+    without a record, written before the record existed or by another program, is accepted with a
+    warning: only its bit count can be checked. A None on either side of fcidump_sha256 /
+    reference_tag is not a mismatch.
+    """
+    norb = int(elec_props.num_orbitals)
+    if num_bits != 2 * norb:
+        raise ValueError(
+            f"saved pool {pool_path} has num_bits={num_bits}, but the current Hamiltonian needs "
+            f"2*norb = {2 * norb} (NORB={norb}). The pool was sampled for a different active "
+            "space; point saved_samples at the pool of this run."
+        )
+    if ref_meta is None:
+        logger.warning(
+            "[saved] pool %s has no reference record; only num_bits=%d was checked. Make sure "
+            "it was sampled with this FCIDUMP and this reference (the bitstrings live in that "
+            "reference's MO basis), with the bit layout %s.",
+            pool_path,
+            num_bits,
+            BIT_LAYOUT,
+        )
+        return
+    try:
+        saved = json.loads(str(np.asarray(ref_meta).reshape(-1)[0]))
+    except Exception as exc:
+        raise ValueError(f"saved pool {pool_path}: unreadable ref_meta ({exc})") from exc
+    if saved.get("bit_layout", BIT_LAYOUT) != BIT_LAYOUT:
+        raise ValueError(
+            f"saved pool {pool_path} has bit_layout {saved['bit_layout']!r}; this workflow reads "
+            f"{BIT_LAYOUT!r}."
+        )
+    current = _pool_ref_meta(elec_props)
+    diffs = []
+    for key in (*_POOL_META_KEYS, "reference_cache_key"):
+        a, b = saved.get(key), current[key]
+        if key in ("fcidump_sha256", "reference_tag", "reference_cache_key") and (
+            a is None or b is None
+        ):
+            continue
+        if a != b:
+            diffs.append(f"{key}: pool={a!r} current={b!r}")
+    if not diffs:
+        logger.info("[saved] pool %s matches the current reference", pool_path)
+        return
+    msg = (
+        f"saved pool {pool_path} was sampled for a different reference ({'; '.join(diffs)}). "
+        "The bitstrings live in that reference's MO basis."
+    )
+    if allow_mismatch:
+        logger.warning("%s Continuing because allow_pool_mismatch is set.", msg)
+        return
+    raise ValueError(f"{msg} Set sampler.allow_pool_mismatch to use it anyway.")
+
+
+def load_saved_pool(pool_path: str, elec_props, logger, *, allow_mismatch: bool) -> BitArray:
+    """The shots of a saved pool, after its check.
+
+    A pool is ``packed_bits`` (uint8, one row per shot, qiskit's big-endian packing), ``num_bits``
+    and ``num_shots``, as the walker saves it; ``ref_meta`` is optional.
+    """
+    arrays = load_npz(pool_path)
+    missing = [key for key in ("packed_bits", "num_bits") if key not in arrays]
+    if missing:
+        raise ValueError(f"saved pool {pool_path} lacks {', '.join(missing)}")
+    num_bits = int(np.asarray(arrays["num_bits"]).reshape(-1)[0])
+    _check_saved_pool(
+        pool_path,
+        num_bits,
+        arrays.get("ref_meta"),
+        elec_props,
+        logger,
+        allow_mismatch=allow_mismatch,
+    )
+    packed = np.asarray(arrays["packed_bits"])
+    width = (num_bits + 7) // 8
+    if packed.dtype != np.uint8 or packed.ndim != 2 or packed.shape[1] != width:
+        raise ValueError(
+            f"saved pool {pool_path}: packed_bits must be uint8 of shape (shots, {width}); got "
+            f"{packed.dtype} {packed.shape}"
+        )
+    num_shots = int(np.asarray(arrays.get("num_shots", [len(packed)])).reshape(-1)[0])
+    if num_shots != len(packed):
+        raise ValueError(
+            f"saved pool {pool_path}: num_shots={num_shots} but packed_bits has {len(packed)} rows"
+        )
+    if not len(packed):
+        raise ValueError(f"saved pool {pool_path} has no shots")
+    return BitArray(packed, num_bits)
+
+
 @task(
     task_run_name="run_sqd_#{trial_index:02d}-{walker_index}",
 )
@@ -210,6 +313,7 @@ def walker_sqd(
     recomb_max_parents: int = 250,
     carryover_b: NpStrict2DArrayBool | None = None,
     sampler_params: SamplerParameters | None = None,
+    checkpoint_dir: str | None = None,
 ) -> tuple[
     tuple[float, tuple[NpStrict2DArrayBool, NpStrict2DArrayBool]],
     dict[str, Any],
@@ -219,6 +323,10 @@ def walker_sqd(
     Carryover is per spin: ``carryover`` holds the alpha determinants and ``carryover_b`` the
     beta determinants (a legacy stacked 2*norb ``carryover`` is also accepted). The returned
     carryover is the pair ``(alpha, beta)``.
+
+    With ``sampler_params.saved_samples`` the walker diagonalizes a saved pool instead of
+    sampling, and does not load ``quantum_source``. With ``checkpoint_dir`` it saves its loop
+    state after every recovery step and continues from a saved state of the same run.
 
     ``seed_cisd``, ``seed_budget_frac``, ``recomb_boost`` and ``recomb_max_parents`` keep the
     source's subsampling keywords at their defaults; the flow does not expose them.
@@ -233,99 +341,119 @@ def walker_sqd(
     }
 
     sampler_params = sampler_params or SamplerParameters()
-    source = load_quantum_source(
-        quantum_source,
-        circuit_params=circuit_params,
-        num_orbitals=elec_props.num_orbitals,
-        random_seed=random_seed,
-        trial_index=trial_index,
-        walker_index=walker_index,
-    )
-
-    circuit = None
-    if source.requires_circuit:
-        circuit = create_lucj_circuit(
-            ucj_parameter=ucj_parameter,
-            elec_props=elec_props,
-            aa_indices=aa_indices,
-            ab_indices=ab_indices,
-            n_lucj_layers=circuit_params.n_lucj_layers,
-            use_reset_mitigation=circuit_params.use_reset_mitigation,
+    if sampler_params.saved_samples:
+        # Diagonalize a saved pool: no device, no credentials, and no reset mitigation (the pool
+        # holds the shots that passed it). One pool per walker; walkers past the end of the list
+        # reuse the first, the source's choice (e7e1a53): DE walkers vary only the LUCJ
+        # parameters, which a saved pool does not depend on.
+        pools = sampler_params.saved_samples
+        pool_path = pools[walker_index] if walker_index < len(pools) else pools[0]
+        logger.info("Loading saved sample pool for walker %d: %s", walker_index, pool_path)
+        bit_array = load_saved_pool(
+            pool_path, elec_props, logger, allow_mismatch=sampler_params.allow_pool_mismatch
         )
-
-    shots = int(sampler_params.shots)
-    logger.info("Sampling from %s (shots=%s).", source.backend_name, shots)
-    sampling_start = perf_counter()
-    try:
-        pub_result = source.sample(circuit, shots=shots)
-    except Exception:
-        logger.exception("Sampling failed on backend %s.", source.backend_name)
-        raise
-    logger.info(
-        "Completed sampling on %s in %.2fs.",
-        source.backend_name,
-        perf_counter() - sampling_start,
-    )
-
-    if source.requires_circuit:
-        # Measured on a device: reset mitigation and the sample pool, as in the source.
-        meas_bits = pub_result[0].data.meas
-        if circuit_params.use_reset_mitigation:
-            test_bits = pub_result[0].data.test
-            kept = meas_bits.get_bitstrings(test_bits.bitcount() == 0)
-            reset_fallback = len(kept) == 0
-            if reset_fallback:
-                # The reset-test register rejected every shot. This is expected on mock/simulator
-                # backends that do not model the reset ancilla; on real hardware it would mean a
-                # wholly failed submission. Either way it must not crash the flow
-                # (BitArray.from_samples([]) raises), so fall back to the unmitigated shots and
-                # warn.
-                logger.warning(
-                    "Reset mitigation kept 0/%d shots on %s; falling back to unmitigated shots.",
-                    meas_bits.num_shots,
-                    source.backend_name,
-                )
-                bit_array = meas_bits
-            else:
-                bit_array = BitArray.from_samples(kept, num_bits=meas_bits.num_bits)
-        else:
-            bit_array = meas_bits
-        telemetry.update(
-            shot_retention_rate=(
-                float(bit_array.num_shots / meas_bits.num_shots) if meas_bits.num_shots else 0.0
-            ),
+        logger.info(
+            "[saved] loaded %d-shot pool (%d bits) from %s",
+            int(bit_array.num_shots),
+            bit_array.num_bits,
+            pool_path,
         )
-        if circuit_params.use_reset_mitigation:
-            # Not in the source: shot_retention_rate is 1.0 both when every shot passed and when
-            # every shot was rejected (fallback), so record which case it was.
-            telemetry.update(
-                reset_test_passed_shots=len(kept),
-                reset_mitigation_fallback=reset_fallback,
-            )
-
-        # Persist the sample pool ONCE, before any diagonalization, so this (expensive,
-        # real-hardware) sample can be re-diagonalized later without re-sampling. Best-effort:
-        # a failed save must never abort a hardware run.
-        try:
-            pool_path = save_ndarray(
-                file_prefix=f"raw_samples_t{trial_index:02d}_w{walker_index}",
-                packed_bits=bit_array.array,
-                num_bits=np.array([bit_array.num_bits], dtype=np.int64),
-                num_shots=np.array([bit_array.num_shots], dtype=np.int64),
-                ref_meta=_pool_ref_meta_array(elec_props),
-            )
-            telemetry["raw_samples_path"] = pool_path
-            logger.info(
-                "[persist] %d-shot pool (trial %d walker %d) saved: %s",
-                int(bit_array.num_shots),
-                trial_index,
-                walker_index,
-                pool_path,
-            )
-        except Exception:
-            logger.exception("[persist] failed to save the sample pool (continuing).")
+        telemetry["saved_samples_path"] = pool_path
     else:
-        bit_array = pub_result[0].data.meas
+        source = load_quantum_source(
+            quantum_source,
+            circuit_params=circuit_params,
+            num_orbitals=elec_props.num_orbitals,
+            random_seed=random_seed,
+            trial_index=trial_index,
+            walker_index=walker_index,
+        )
+
+        circuit = None
+        if source.requires_circuit:
+            circuit = create_lucj_circuit(
+                ucj_parameter=ucj_parameter,
+                elec_props=elec_props,
+                aa_indices=aa_indices,
+                ab_indices=ab_indices,
+                n_lucj_layers=circuit_params.n_lucj_layers,
+                use_reset_mitigation=circuit_params.use_reset_mitigation,
+            )
+
+        shots = int(sampler_params.shots)
+        logger.info("Sampling from %s (shots=%s).", source.backend_name, shots)
+        sampling_start = perf_counter()
+        try:
+            pub_result = source.sample(circuit, shots=shots)
+        except Exception:
+            logger.exception("Sampling failed on backend %s.", source.backend_name)
+            raise
+        logger.info(
+            "Completed sampling on %s in %.2fs.",
+            source.backend_name,
+            perf_counter() - sampling_start,
+        )
+
+        if source.requires_circuit:
+            # Measured on a device: reset mitigation and the sample pool, as in the source.
+            meas_bits = pub_result[0].data.meas
+            if circuit_params.use_reset_mitigation:
+                test_bits = pub_result[0].data.test
+                kept = meas_bits.get_bitstrings(test_bits.bitcount() == 0)
+                reset_fallback = len(kept) == 0
+                if reset_fallback:
+                    # The reset-test register rejected every shot. This is expected on
+                    # mock/simulator backends that do not model the reset ancilla; on real
+                    # hardware it would mean a wholly failed submission. Either way it must not
+                    # crash the flow (BitArray.from_samples([]) raises), so fall back to the
+                    # unmitigated shots and warn.
+                    logger.warning(
+                        "Reset mitigation kept 0/%d shots on %s; "
+                        "falling back to unmitigated shots.",
+                        meas_bits.num_shots,
+                        source.backend_name,
+                    )
+                    bit_array = meas_bits
+                else:
+                    bit_array = BitArray.from_samples(kept, num_bits=meas_bits.num_bits)
+            else:
+                bit_array = meas_bits
+            telemetry.update(
+                shot_retention_rate=(
+                    float(bit_array.num_shots / meas_bits.num_shots) if meas_bits.num_shots else 0.0
+                ),
+            )
+            if circuit_params.use_reset_mitigation:
+                # Not in the source: shot_retention_rate is 1.0 both when every shot passed and when
+                # every shot was rejected (fallback), so record which case it was.
+                telemetry.update(
+                    reset_test_passed_shots=len(kept),
+                    reset_mitigation_fallback=reset_fallback,
+                )
+
+            # Persist the sample pool ONCE, before any diagonalization, so this (expensive,
+            # real-hardware) sample can be re-diagonalized later without re-sampling. Best-effort:
+            # a failed save must never abort a hardware run.
+            try:
+                pool_path = save_ndarray(
+                    file_prefix=f"raw_samples_t{trial_index:02d}_w{walker_index}",
+                    packed_bits=bit_array.array,
+                    num_bits=np.array([bit_array.num_bits], dtype=np.int64),
+                    num_shots=np.array([bit_array.num_shots], dtype=np.int64),
+                    ref_meta=_pool_ref_meta_array(elec_props),
+                )
+                telemetry["raw_samples_path"] = pool_path
+                logger.info(
+                    "[persist] %d-shot pool (trial %d walker %d) saved: %s",
+                    int(bit_array.num_shots),
+                    trial_index,
+                    walker_index,
+                    pool_path,
+                )
+            except Exception:
+                logger.exception("[persist] failed to save the sample pool (continuing).")
+        else:
+            bit_array = pub_result[0].data.meas
 
     logger.debug("Starting configuration recovery and diagonalization.")
     raw_bitstrings, raw_probs = bit_array_to_arrays(bit_array)
@@ -381,6 +509,44 @@ def walker_sqd(
     # means the high-weight determinants are found early and then persist -> carryover working.
     prev_carryover_keys: set[tuple[str, bytes]] | None = None
 
+    # Checkpoint / resume (see uhf_sqd.checkpoint): a resumed walker continues with the loop
+    # state that the last completed step left, generator state included, so it makes the same
+    # draws as an uninterrupted run.
+    ckpt_path = None
+    ckpt_key = None
+    next_step = 0
+    if checkpoint_dir:
+        ckpt_path = checkpoint_path(checkpoint_dir, trial_index, walker_index)
+        ckpt_key = resume_key(
+            packed_bits=bit_array.array,
+            num_bits=bit_array.num_bits,
+            elec_props=elec_props,
+            sqd_dim=sqd_dim,
+            n_batches=n_batches,
+            walker_seed=walker_seed,
+        )
+        resumed = load_checkpoint(ckpt_path, ckpt_key, logger)
+        if resumed is not None:
+            next_step = resumed.next_step
+            avg_occ = resumed.avg_occ
+            carryover, carryover_b = resumed.carryover, resumed.carryover_b
+            walker_rng.bit_generator.state = resumed.rng_state
+            best_energy = resumed.best_energy
+            best_carryover = resumed.best_carryover
+            best_carryover_b = resumed.best_carryover_b
+            best_report_s3 = resumed.best_report
+            best_num_post = resumed.best_num_post
+            best_net_dim = resumed.best_net_dim
+            recovery_trace = resumed.recovery_trace
+            if next_step:
+                # The carryover-acquisition metric compares with the previous step's carryover,
+                # which is the carryover the next step receives.
+                prev_carryover_keys = {
+                    (spin, np.asarray(row, dtype=bool).tobytes())
+                    for spin, rows in (("a", carryover), ("b", carryover_b))
+                    for row in rows
+                }
+
     # One-time diagnostics on the raw quantum samples (before any recovery).
     logger.info(
         "[diag] raw samples: %d bitstrings, %d unique (norb=%d, nelec=(%d,%d))",
@@ -392,6 +558,8 @@ def walker_sqd(
     )
 
     for recovery_step in range(n_recovery_steps):
+        if recovery_step < next_step:
+            continue  # completed in an earlier run (checkpoint resume)
         # [diag] occupancies feeding this recovery pass (per-spin); fractional values are what
         # configuration recovery needs to bias toward correlated configs.
         occ_a_arr, occ_b_arr = np.asarray(avg_occ[0]), np.asarray(avg_occ[1])
@@ -711,6 +879,29 @@ def walker_sqd(
                 step_carryover_b
                 if step_carryover_b is not None
                 else np.empty((0, norb), dtype=bool)
+            )
+
+        # Persist the state the next step starts from (after the occupancy and carryover update,
+        # as in the source).
+        if ckpt_path is not None:
+            save_checkpoint(
+                ckpt_path,
+                ckpt_key,
+                RecoveryState(
+                    next_step=recovery_step + 1,
+                    avg_occ=avg_occ,
+                    carryover=carryover,
+                    carryover_b=carryover_b,
+                    rng_state=walker_rng.bit_generator.state,
+                    best_energy=best_energy,
+                    best_carryover=best_carryover,
+                    best_carryover_b=best_carryover_b,
+                    best_report=best_report_s3,
+                    best_num_post=best_num_post,
+                    best_net_dim=best_net_dim,
+                    recovery_trace=recovery_trace,
+                ),
+                logger,
             )
 
     logger.debug("Completed configuration recovery loop.")

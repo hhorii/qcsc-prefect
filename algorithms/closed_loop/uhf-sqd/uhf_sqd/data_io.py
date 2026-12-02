@@ -1,9 +1,11 @@
 """Storage of SQD arrays and of the telemetry table.
 
-Ported unchanged from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/data_io.py``):
-the save side and the table artifact helper. Arrays go to the S3 block ``s3-sqd`` if it exists,
+Ported from kunalroy332/qcsc-prefect at 3968e58 (``algorithms/sbd/sbd/data_io.py``): the save
+side and the table artifact helper, unchanged. Arrays go to the S3 block ``s3-sqd`` if it exists,
 otherwise to ``$SBD_LOCAL_STORAGE_DIR`` (default ``$PREFECT_HOME/storage``) under
-``sqd_data/<flow name>/<flow run name>/``. Reading saved sample pools is deferred.
+``sqd_data/<flow name>/<flow run name>/``. The read side, :func:`load_npz`, is the source's
+``load_ndarray`` (b9023b1, in kunalroy332/qcsc-prefect main at 149c564), reading every array at
+once and also taking a plain local path.
 """
 
 import io
@@ -89,6 +91,32 @@ def save_ndarray(
             f.write(buf.read())
 
     return f"file://{local_path}"
+
+
+def load_npz(file_path: str) -> dict[str, np.ndarray]:
+    """The arrays of an ``.npz`` written by :func:`save_ndarray`, or of a file in its format.
+
+    ``file://...`` and existing local paths are read from disk; anything else is a key of the S3
+    block ``s3-sqd``, as :func:`save_ndarray` returns it. Pickled arrays are refused.
+    """
+    if file_path.startswith("file://"):
+        local: Path | None = Path(file_path[len("file://") :])
+    elif "://" not in file_path and Path(file_path).expanduser().exists():
+        local = Path(file_path).expanduser()
+    else:
+        local = None
+    if local is not None:
+        with np.load(local, allow_pickle=False) as data:
+            return {key: data[key] for key in data.files}
+
+    if S3Bucket is None:
+        raise FileNotFoundError(f"{file_path} is not a local file, and prefect-aws is missing")
+    s3_client = S3Bucket.load("s3-sqd")
+    with io.BytesIO() as buf:
+        s3_client.download_object_to_file_object(file_path, buf)
+        buf.seek(0)
+        with np.load(buf, allow_pickle=False) as data:
+            return {key: data[key] for key in data.files}
 
 
 def extend_table_artifact(
