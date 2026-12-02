@@ -198,9 +198,10 @@ with `run_task.py`) turns several of these features on.
   - the file keeps the whole loop state, the walker's random-generator state and the last step's
     carryover included, so a resumed run gives the uninterrupted run's energies (the source
     reseeded the generator and fed the best step's carryover to the next step);
-  - it records its samples, reference, `sqd_dim`, `n_batches`, walker seed and the solver's
-    Davidson and carryover settings, and a run with other ones, or with fewer steps than it has
-    completed, refuses it (the source's flow had no such check);
+  - it records its samples and their sampling settings, the reference, the walker's initial
+    occupancies and carryover, `sqd_dim`, `n_batches`, walker seed and the solver's Davidson and
+    carryover settings and extra arguments, and a run with other ones, or with fewer steps than
+    it has completed, refuses it (the source's flow had no such check);
   - a resumed device walker reads the pool it saved instead of sampling again.
   An uninterrupted run is unchanged. An unreadable file is ignored, as in the source. A
   checkpoint written by the source flow is not read (it has no identity record).

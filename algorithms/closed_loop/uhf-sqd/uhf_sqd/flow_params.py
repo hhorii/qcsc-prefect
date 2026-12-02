@@ -336,8 +336,9 @@ class FlowParameters(BaseModel):
         description=(
             "Directory of the recovery checkpoints, one file per trial and walker "
             "(ckpt_t<trial>_w<walker>.npz), written after every recovery step. A run with the "
-            "same samples, reference, sqd_dim, n_batches, seed and solver Davidson and carryover "
-            "settings continues from it, reading its samples from the pool the checkpoint names; "
+            "same samples and sampling settings, reference, initial occupancies and carryover, "
+            "sqd_dim, n_batches, seed and solver Davidson and carryover settings and extra "
+            "arguments continues from it, reading its samples from the pool the checkpoint names; "
             "n_recovery_steps may grow but not fall below the completed steps. None disables "
             "checkpoints. The source's FE4S4_CKPT_DIR."
         ),

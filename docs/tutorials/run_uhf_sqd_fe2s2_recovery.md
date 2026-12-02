@@ -194,10 +194,11 @@ reaches the same energies.
 - A larger `n_recovery_steps` continues a finished run. A smaller one than the steps the
   checkpoint has completed is refused, because the checkpoint's result is not that of fewer
   steps.
-- A checkpoint of other samples, another reference, another `sqd_dim`, `n_batches` or seed, or
-  other Davidson or carryover settings of the solver block (`block`, `iteration`, `tolerance`,
-  `carryover_ratio`, `carryover_type`) is refused. Where the solves run may change: CPU or
-  GPU, the communicator grid, the executable, the block names.
+- A checkpoint of other samples, another reference or initial carryover, another `sqd_dim`,
+  `n_batches` or seed, or other Davidson or carryover settings or extra arguments of the solver
+  block (`block`, `iteration`, `tolerance`, `carryover_ratio`, `carryover_type`, `user_args`)
+  is refused. Where the solves run may change: CPU or GPU, the communicator grid, the
+  executable, the block names.
 - Use another `checkpoint_dir` for another setting.
 
 ## Pool formats

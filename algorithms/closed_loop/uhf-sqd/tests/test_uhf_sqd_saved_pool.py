@@ -389,3 +389,86 @@ def test_a_failed_write_leaves_no_temporary_file(tmp_path, monkeypatch):
     checkpoint.save_checkpoint(path, {"norb": NORB}, _state(), log)
     assert list(tmp_path.iterdir()) == []
     assert any("checkpoint save failed" in w for w in log.warnings)
+
+
+# ---- review round 2: inputs that change the steps but were not in the resume key ------------
+
+
+def test_a_checkpoint_of_another_initial_carryover_is_refused(storage, monkeypatch):
+    # In a DE run the walkers of trial t get the carryover of trial t-1; another one must not
+    # reuse the old result.
+    pool = _public_pool(storage)
+    ckpt = str(storage / "ckpt")
+    saved_run(monkeypatch, [pool], n_steps=2, checkpoint_dir=ckpt)
+    carryover = ints_to_rows([0b000111, 0b001011], NORB)
+    with pytest.raises(ValueError, match=r"belongs to another run \(initial differ"):
+        saved_run(monkeypatch, [pool], n_steps=2, checkpoint_dir=ckpt, carryover=carryover)
+
+
+def test_a_checkpoint_of_other_initial_occupancies_is_refused(storage, monkeypatch):
+    pool = _public_pool(storage)
+    ckpt = str(storage / "ckpt")
+    saved_run(monkeypatch, [pool], n_steps=1, checkpoint_dir=ckpt)
+    other = fake_props()
+    other.initial_occupancy = (np.full(NORB, 0.4), np.full(NORB, NB / NORB))
+    with pytest.raises(ValueError, match=r"belongs to another run \(initial differ"):
+        saved_run(monkeypatch, [pool], n_steps=2, checkpoint_dir=ckpt, ep=other)
+
+
+def test_a_checkpoint_of_other_extra_solver_arguments_is_refused(storage, monkeypatch):
+    # user_args are appended to the driver's command line and can override block or tolerance.
+    pool = _public_pool(storage)
+    ckpt = str(storage / "ckpt")
+    saved_run(monkeypatch, [pool], n_steps=1, checkpoint_dir=ckpt)
+    extra = InputSolver(user_args=["--block", "30"])
+    with pytest.raises(ValueError, match=r"belongs to another run \(solver differ"):
+        saved_run(monkeypatch, [pool], solver=extra, n_steps=2, checkpoint_dir=ckpt)
+
+
+@pytest.mark.parametrize(
+    "change", [{"shots": 300}, {"use_reset_mitigation": False}], ids=["shots", "reset"]
+)
+def test_a_device_checkpoint_of_other_sampling_settings_is_refused(storage, monkeypatch, change):
+    # The checkpoint's pool came from other sampling settings: refuse it, and do not sample.
+    ckpt = str(storage / "ckpt")
+    device_run(monkeypatch, n_steps=1, checkpoint_dir=ckpt)
+    other = DeviceSource(*device_samples(seed=5))
+    prepare_walker(monkeypatch, solver=InputSolver(), source=other)
+    with pytest.raises(ValueError, match=r"belongs to another run \(sampling differ"):
+        run_walker(n_steps=2, checkpoint_dir=ckpt, **change)
+    assert other.circuits == []
+
+
+def test_a_device_checkpoint_of_other_lucj_parameters_is_refused(storage, monkeypatch):
+    ckpt = str(storage / "ckpt")
+    device_run(monkeypatch, n_steps=1, checkpoint_dir=ckpt)
+    other = DeviceSource(*device_samples(seed=5))
+    prepare_walker(monkeypatch, solver=InputSolver(), source=other)
+    with pytest.raises(ValueError, match=r"belongs to another run \(sampling differ"):
+        sqd.walker_sqd.fn(
+            trial_index=0,
+            walker_index=0,
+            ucj_parameter=np.full(3, 0.1),
+            circuit_params=sqd.CircuitParameters(),
+            elec_props=fake_props(),
+            aa_indices=[],
+            ab_indices=[],
+            carryover=np.full((0, NORB), False),
+            sqd_dim=40,
+            solver_block_name="x",
+            quantum_source="test-source",
+            random_seed=1,
+            n_recovery_steps=2,
+            sampler_params=sqd.SamplerParameters(shots=400),
+            checkpoint_dir=ckpt,
+        )
+    assert other.circuits == []
+
+
+def test_a_device_walker_still_resumes_with_the_same_settings(storage, monkeypatch):
+    ckpt = str(storage / "ckpt")
+    device_run(monkeypatch, n_steps=1, checkpoint_dir=ckpt)
+    other = DeviceSource(*device_samples(seed=5))
+    prepare_walker(monkeypatch, solver=InputSolver(), source=other)
+    _, telemetry = run_walker(n_steps=2, checkpoint_dir=ckpt)
+    assert other.circuits == [] and len(telemetry["recovery_trace"]) == 2

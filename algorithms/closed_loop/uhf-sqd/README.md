@@ -205,10 +205,16 @@ step, and a later run that finds it continues with the next step. The file holds
 state, the walker's random-generator state included, so a resumed run makes the same draws and
 reaches the same energies as an uninterrupted one.
 
-- **What it belongs to.** The file records its samples, reference, `sqd_dim`, `n_batches`, walker
-  seed, and the solver block's Davidson and carryover settings (`block`, `iteration`,
-  `tolerance`, `carryover_ratio`, `carryover_type`). A run with other ones refuses it. Where the
-  solves run (CPU or GPU, grid, executable, block names) may change.
+- **What it belongs to.** The file records, and a run with other values refuses:
+  - the samples, and how they were obtained: a saved pool, or the quantum source, `shots`,
+    `circ_params` and the walker's LUCJ parameters;
+  - the reference, and the walker's initial occupancies and carryover (in a DE run, the
+    carryover a trial receives from the one before);
+  - `sqd_dim`, `n_batches`, the walker seed;
+  - the solver block's Davidson and carryover settings (`block`, `iteration`, `tolerance`,
+    `carryover_ratio`, `carryover_type`) and its extra driver arguments (`user_args`).
+
+  Where the solves run (CPU or GPU, grid, executable, block names) may change.
 - **Steps.** A larger `n_recovery_steps` continues a finished run; a smaller one than the steps
   already completed is refused.
 - **Samples.** The file names the pool its samples are in: the pool a device run saved, or the

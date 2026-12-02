@@ -10,12 +10,13 @@ continues with the next step. Two things differ from the source:
   best carryover; it restarted the walker's random generator from its seed and fed the best
   carryover, not the last one, to the next step. Here the file also holds the generator state,
   the carryover of the last step, the best pass and the recovery trace.
-- **The file records what it belongs to** (:func:`resume_key`): the samples, the Hamiltonian and
-  reference, ``sqd_dim``, ``n_batches``, the walker seed, the subsampling keywords and the
-  solver's Davidson and carryover settings. A run with another key refuses it instead of
-  resuming from it. The source had no such check in the flow. A larger ``n_recovery_steps``
-  adds steps; a smaller one than the steps already completed is refused. Where the solver runs
-  (its mode, communicator grid, executable and block names) may change.
+- **The file records what it belongs to** (:func:`resume_key`): the samples and how they were
+  obtained, the Hamiltonian and reference, the walker's initial occupancies and carryover,
+  ``sqd_dim``, ``n_batches``, the walker seed, the subsampling keywords, and the solver's
+  Davidson and carryover settings and extra arguments. A run with another key refuses it
+  instead of resuming from it. The source had no such check in the flow. A larger
+  ``n_recovery_steps`` adds steps; a smaller one than the steps already completed is refused.
+  Where the solver runs (its mode, communicator grid, executable and block names) may change.
 - **A device walker resumes from its saved pool.** The file records where the walker's samples
   are (``samples_uri``: the pool the device run saved, or the saved pool it read). A resumed
   walker reads them from there and does not sample again; a device walker whose checkpoint has
@@ -41,8 +42,19 @@ FORMAT = "uhf-sqd-recovery-checkpoint/1"
 
 
 # The SBDSolverJob settings that change a solve's result, and so enter the resume key.
+# user_args are appended to the driver's command line and can override the others.
 SOLVER_SETTINGS = ("integrals", "block", "iteration", "tolerance", "carryover_ratio")
-SOLVER_SETTINGS += ("carryover_type",)
+SOLVER_SETTINGS += ("carryover_type", "user_args")
+
+
+def array_sha256(*arrays) -> str:
+    """One digest of the dtype, shape and contents of each array."""
+    digest = hashlib.sha256()
+    for array in arrays:
+        array = np.ascontiguousarray(array)
+        digest.update(f"{array.dtype.str}{array.shape};".encode())
+        digest.update(array.tobytes())
+    return digest.hexdigest()
 
 
 def checkpoint_path(directory: str | os.PathLike, trial_index: int, walker_index: int) -> Path:
@@ -60,13 +72,20 @@ def resume_key(
     walker_seed: int,
     subsampling: dict[str, Any],
     solver,
+    initial_occupancy: tuple[np.ndarray, np.ndarray],
+    initial_carryover: tuple[np.ndarray, np.ndarray],
+    sampling: dict[str, Any],
 ) -> dict[str, Any]:
-    """What a checkpoint belongs to: the samples, the reference, the subspace settings and the
-    solver settings that change the energies.
+    """What a checkpoint belongs to: everything that, besides the loop state, decides the steps.
 
-    ``solver`` is the ``SBDSolverJob``: its integrals, Davidson settings (block, iteration,
-    tolerance) and carryover settings (ratio, type) enter the key. Its mode, grid, executable and
-    block names do not.
+    - The samples (their digest) and ``sampling``, how they were obtained: a saved pool, or the
+      quantum source, shots, circuit settings and LUCJ parameters. A resumed walker reads its
+      samples from the checkpoint's pool, so the settings that produced them are compared too.
+    - The reference, the walker's initial occupancies and initial carryover (alpha, beta).
+    - ``sqd_dim``, ``n_batches``, the walker seed and the subsampling keywords.
+    - ``solver``, the ``SBDSolverJob``: its integrals, Davidson settings (block, iteration,
+      tolerance), carryover settings (ratio, type) and extra driver arguments (``user_args``).
+      Its mode, grid, executable and block names do not enter.
     """
     packed = np.ascontiguousarray(packed_bits, dtype=np.uint8)
     return {
@@ -80,8 +99,21 @@ def resume_key(
         "n_batches": int(n_batches),
         "walker_seed": int(walker_seed),
         "subsampling": {name: subsampling[name] for name in sorted(subsampling)},
-        "solver": {name: getattr(solver, name, None) for name in SOLVER_SETTINGS},
+        "solver": {name: _plain(getattr(solver, name, None)) for name in SOLVER_SETTINGS},
+        "initial": {
+            "occupancy_sha256": array_sha256(
+                *(np.asarray(o, dtype=np.float64) for o in initial_occupancy)
+            ),
+            "carryover_sha256": array_sha256(
+                *(np.asarray(c, dtype=bool) for c in initial_carryover)
+            ),
+        },
+        "sampling": sampling,
     }
+
+
+def _plain(value):
+    return list(value) if isinstance(value, (list, tuple)) else value
 
 
 @dataclass
