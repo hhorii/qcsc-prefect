@@ -654,7 +654,8 @@ cancel it on the dashboard. A job that has finished is never stopped.
 - **Reset mitigation** keeps the shots whose `test` register is all zeros. If none pass, all
   shots are used and a warning is logged.
 - **Sample pool.** Before any diagonalization, each walker saves its shots after reset mitigation.
-  Loading a pool back into a run is not supported yet (`UHF_SQD_DEFERRED_FEATURES.md`, section 2).
+  A later run can diagonalize it again without the device: list it in `sampler.saved_samples`
+  (README, "Diagonalizing a saved pool"; the [2Fe-2S] tutorial does this with a public pool).
 - **Layouts and DE.** The source reused one SABRE layout for a whole flow run; `uhf-sqd` searches
   one per circuit. Walkers' circuits differ only in angles, so the layouts are mostly the same,
   and the extra searches cost compile time. Where layouts differ, walkers run on different

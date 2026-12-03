@@ -43,9 +43,11 @@ how far it has been run.
 A step-by-step walkthrough on the NH2 doublet in `data/`, from a local run with a random source to
 Slurm, ROQUO GPUs and an IBM Quantum QPU, is in
 [Run the UHF-SQD Closed-loop Workflow](../../../docs/tutorials/run_uhf_sqd_closed_loop_workflow.md).
-NH2 is the example of this release; the source's two examples depend on deferred features
-([UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md), section 17) and are tracked in
-[#91](https://github.com/qiskit-community/qcsc-prefect/issues/91).
+[Reproduce the [2Fe-2S] UHF-SQD Recovery from a Public Sample Pool](../../../docs/tutorials/run_uhf_sqd_fe2s2_recovery.md)
+re-diagonalizes the paper's public `ibm_fez` pool on CPUs, with checkpoints: the first of the
+source's two examples, tracked in [#91](https://github.com/qiskit-community/qcsc-prefect/issues/91).
+The other, the [4Fe-4S] HCI example, depends on deferred features
+([UHF_SQD_DEFERRED_FEATURES.md](UHF_SQD_DEFERRED_FEATURES.md), section 17).
 
 1. **Install** this directory and its local dependencies, for example
    `uv pip install -e algorithms/closed_loop/uhf-sqd`.
@@ -116,11 +118,13 @@ The defaults are the source's.
 | `quantum_source` | `uhf-sqd-random` | name of a `QuantumSourceBlock`; a Block shared with another workflow can be named here |
 | `random_seed` | 24 | base of each walker's seed, for random bits and for recovery and subsampling |
 | `sampler.shots` | 10 000 | shots per walker |
+| `sampler.saved_samples`, `sampler.allow_pool_mismatch` | none, False | pools to diagonalize instead of sampling, and whether a pool of another reference is accepted; see [Diagonalizing a saved pool](#diagonalizing-a-saved-pool) |
 | `circ_params` | `n_lucj_layers=2`, `ab_stride=4`, `ucj_optimize=True`, reset mitigation, SABRE settings | LUCJ and compilation |
 | `de_params` | 4 walkers, 1 iteration, `randomization_factor=0.2`, `fxc=0.6`, `cr_prob=0.9` | differential evolution |
 | `reference.af_groups` | None | atom-localized antiferromagnetic guess: fragments of 0-based orbitals with `up`, `down`, optional `free` and `pol` |
 | `reference.cache_dir` | `~/.cache/qcsc_uhf` | content-keyed BS-UHF cache; None disables it |
 | `reference.cache_read`, `ccsd_max_cycle`, `ccsd_restarts` | True, 50, 10 | cache reuse and UCCSD runs |
+| `checkpoint_dir` | None | recovery checkpoints, one file per trial and walker; see [Checkpoints](#checkpoints) |
 | `solver_block_ref` | `sbd_solver_job/sbd-uhf-solver` | must have `integrals="unrestricted"`; checked at the flow start |
 
 Unknown keys are rejected.
@@ -175,8 +179,54 @@ The format is the source's:
 - `bit_layout` records the bit order, `qiskit-bitarray-big-endian;meas[i]=q[i];jw:alpha=q[0:norb],beta=q[norb:2norb]`:
   in `bit_array_to_arrays` form, columns `[:norb]` are beta and `[norb:]` alpha.
 
-The source's loader ignores the extra keys and accepts these files. Loading a pool back into the
-workflow is deferred.
+The source's loader ignores the extra keys and accepts these files.
+
+### Diagonalizing a saved pool
+
+Saved-pool recovery and its checkpoints (next section) are kunalroy332's work in the source,
+with contributions by Boseong Kim, ported here; their differences from the source are listed in
+"Differences from the source".
+
+`sampler.saved_samples` lists pools to diagonalize instead of sampling: `file://` URIs or local
+paths, or keys of the `s3-sqd` block, one per walker (walkers past the end of the list use the
+first). The walker then does not load `quantum_source`, and applies no reset mitigation: the pool
+holds the shots that passed it. Before any solve, the pool is checked:
+
+- `num_bits` must be `2 x norb`.
+- A pool with `ref_meta` must match the current run's norb, nelec, FCIDUMP sha256, method and
+  `reference_cache_key` (which names the broken-symmetry guess); `sampler.allow_pool_mismatch`
+  turns a mismatch into a warning. Another `bit_layout` always stops the run.
+- A pool without `ref_meta`, such as the public pools of the paper, is accepted with a warning:
+  only its bit count can be checked, so the FCIDUMP and the reference must be the ones it was
+  sampled with.
+
+The walker records the pool it read as `saved_samples_path` in the telemetry.
+
+### Checkpoints
+
+With `checkpoint_dir`, each walker writes `ckpt_t<trial>_w<walker>.npz` after every recovery
+step, and a later run that finds it continues with the next step. The file holds the whole loop
+state, the walker's random-generator state included, so a resumed run makes the same draws and
+reaches the same energies as an uninterrupted one.
+
+- **What it belongs to.** The file records, and a run with other values refuses:
+  - the samples, and how they were obtained: a saved pool, or the quantum source, `shots`,
+    `circ_params` and the walker's LUCJ parameters;
+  - the reference, and the walker's initial occupancies and carryover (in a DE run, the
+    carryover a trial receives from the one before);
+  - `sqd_dim`, `n_batches`, the walker seed;
+  - the solver block's Davidson and carryover settings (`block`, `iteration`, `tolerance`,
+    `carryover_ratio`, `carryover_type`) and its extra driver arguments (`user_args`).
+
+  Where the solves run (CPU or GPU, grid, executable, block names) may change.
+- **Steps.** A larger `n_recovery_steps` continues a finished run; a smaller one than the steps
+  already completed is refused.
+- **Samples.** The file names the pool its samples are in: the pool a device run saved, or the
+  saved pool it read. A resumed walker reads them from there and does not sample again; a device
+  walker whose checkpoint names no pool (its save failed) stops before it samples. A random
+  source samples again, deterministically. The telemetry records `resumed_from_checkpoint`.
+- An unreadable file is ignored with a warning, and the walker starts from step 0. Each write
+  goes through a temporary file of its own and an atomic rename.
 
 ## Differences from the source
 
@@ -217,6 +267,22 @@ The computation of the ported path is the source's. The only changes are these:
 - **The pool `ref_meta` has the additive keys** described above, and its width follows its
   length.
 - **Reset-mitigation telemetry** adds `reset_test_passed_shots` and `reset_mitigation_fallback`.
+- **Saved pools** (kunalroy332/qcsc-prefect main at 149c564: b9023b1, e7e1a53; the check of
+  3968e58) are selected by `sampler.saved_samples`, not by `quantum_source="saved"` with
+  `options["saved_samples"]` and the `SBD_ALLOW_POOL_MISMATCH` environment variable. The check
+  also compares `reference_cache_key` and `bit_layout`, which the source's record did not have.
+- **Checkpoints** (main at 149c564: 4a60460, dbf25c9, 34d89f2, 73aa034) are enabled by
+  `checkpoint_dir`, not `FE4S4_CKPT_DIR`, and differ in what a resume continues with:
+  - The source saved the occupancies, the best energy and the best step's carryover, restarted
+    the walker's random generator from its seed, and fed the best carryover to the next step.
+    A resumed source run therefore drew other subspaces than an uninterrupted one, and could
+    reach other energies. Here the file also keeps the generator state, the last step's
+    carryover, the best pass and the trace, and a resumed run gives the uninterrupted run's
+    energies; an uninterrupted run is unchanged.
+  - The source's flow had no identity check (only its ROQUO launcher had one); here a
+    checkpoint of other samples, subspace or solver settings, or of more steps than asked, is
+    refused.
+  - The source sampled again on a resumed device run; here the walker reads the pool it saved.
 
 ## Documents of the source
 
@@ -228,9 +294,10 @@ revision:
 
 - [`docs/archive/run_uhf_bsuhf_any_molecule.md`](https://github.com/kunalroy332/qcsc-prefect/blob/3968e585f7ca8137c127e5ee9f4fb383322d3d0d/docs/archive/run_uhf_bsuhf_any_molecule.md),
   running RHF, UHF and BS-UHF SQD for any molecule on Fugaku and ROQUO. Choosing the reference,
-  building the drivers, and a single-flow run are in the tutorial (Steps 2 to 9). Its multi-step
-  recovery with checkpoint and resume (section 3 of the deferred-features note) and its ROQUO
-  launcher, with job sizing and monitoring (section 7), are deferred.
+  building the drivers, and a single-flow run are in the tutorial (Steps 2 to 9), and multi-step
+  recovery from a saved pool with checkpoint and resume in the [2Fe-2S] tutorial. Its ROQUO
+  launcher, with job sizing and monitoring (section 7 of the deferred-features note), is
+  deferred.
 - [`docs/UHF_CHANGES_REPORT.md`](https://github.com/kunalroy332/qcsc-prefect/blob/3968e585f7ca8137c127e5ee9f4fb383322d3d0d/docs/UHF_CHANGES_REPORT.md),
   how UHF support was added to each part (integrals, ansatz, sampling, solver interface, native
   driver, wiring, tests) and the source's validation runs. Where this port differs from it is in

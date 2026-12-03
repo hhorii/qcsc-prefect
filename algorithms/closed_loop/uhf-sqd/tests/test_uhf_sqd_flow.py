@@ -72,15 +72,18 @@ def flow(monkeypatch, tmp_path):
     for name in ("recover_configurations", "postselect_bitstrings", "subsample_open_shell"):
         monkeypatch.setattr(sqd, name, getattr(sqd, name).fn)
 
-    def run(solver_block_ref="sbd_solver_job/sbd-uhf-solver", iterations=2):
+    def run(solver_block_ref="sbd_solver_job/sbd-uhf-solver", iterations=2, **extra):
         parameters = FlowParameters(
-            fcidump=NH2,
-            sqd_dim=100,
-            quantum_source="uhf-sqd-random",
-            solver_block_ref=solver_block_ref,
-            sampler={"shots": 2000},
-            de_params={"num_walkers": 4, "iterations": iterations},
-            reference={"cache_dir": None},
+            **{
+                "fcidump": NH2,
+                "sqd_dim": 100,
+                "quantum_source": "uhf-sqd-random",
+                "solver_block_ref": solver_block_ref,
+                "sampler": {"shots": 2000},
+                "de_params": {"num_walkers": 4, "iterations": iterations},
+                "reference": {"cache_dir": None},
+                **extra,
+            }
         )
         return main.uhf_sqd_de.fn(parameters=parameters)
 
@@ -151,3 +154,25 @@ def test_the_flow_uses_an_explicit_thread_pool_task_runner():
 
     assert isinstance(main.uhf_sqd_de.task_runner, ThreadPoolTaskRunner)
     assert main.uhf_sqd_de.name == "uhf_sqd_de"
+
+
+def test_the_flow_hands_saved_pools_and_checkpoints_to_every_walker(flow, monkeypatch, tmp_path):
+    fake_solver(monkeypatch)
+    bits = np.random.default_rng(2).integers(2, size=(500, 2 * NORB), dtype=np.uint8)
+    pool = tmp_path / "pool.npz"
+    np.savez(
+        pool,
+        packed_bits=np.packbits(bits, axis=1),
+        num_bits=np.array([2 * NORB]),
+        num_shots=np.array([500]),
+    )
+    ckpt = tmp_path / "ckpt"
+    flow(
+        iterations=2,
+        sampler={"saved_samples": [str(pool)]},
+        checkpoint_dir=str(ckpt),
+    )
+    assert {row["saved_samples_path"] for row in flow.telemetry} == {str(pool)}
+    assert sorted(p.name for p in ckpt.iterdir()) == [
+        f"ckpt_t{t:02d}_w{w}.npz" for t in range(2) for w in range(4)
+    ]

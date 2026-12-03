@@ -1,11 +1,10 @@
 # UHF-SQD: features deferred from the first integration
 
-**Status: not yet ported. None of these features is removed or rejected.** The first integration
-of UHF-SQD into `qiskit-community/qcsc-prefect` deliberately has a narrow scope. Every feature
-below, except section 1, exists in the source branch and can be added in a later pull request.
-Section 1 (saving the sample pool) is **part of the first integration**.
-It stays in this file next to the deferred read side, so that both halves of the pool are
-described together. This file records where each feature lives, how it is switched on, what it
+**Status: not yet ported, unless a section says otherwise. None of these features is removed or
+rejected.** The first integration of UHF-SQD into `qiskit-community/qcsc-prefect` deliberately has
+a narrow scope. Every feature below exists in the source branch and can be added in a later pull
+request. Section 1 (saving the sample pool) is **part of the first integration**; sections 2 and
+3 (reading a saved pool, and checkpoints) were ported later, for #91. This file records where each feature lives, how it is switched on, what it
 depends on, and how to connect and validate it when it is ported.
 
 The first integration is the `uhf_sqd` package in this directory; see [README.md](README.md).
@@ -59,7 +58,7 @@ with `run_task.py`) turns several of these features on.
 
 - **Purpose.** After device sampling, persist the merged sample pool before any diagonalization,
   so that an expensive hardware sample can be re-diagonalized later as the same distribution.
-  The read side (section 2) is deferred.
+  The read side is section 2.
 - **In the source (ported as it is).**
   - `sqd.py:589-607` in `walker_sqd`. It runs by default on the `real-device` path and only
     there; random sampling writes no pool. It is best-effort: a failed save is logged and the run
@@ -154,24 +153,26 @@ with `run_task.py`) turns several of these features on.
   - `algorithms/sbd/README.md`;
   - `roquo/run_task.py` and `roquo/task_state.py`.
 - **Tests.** `algorithms/sbd/tests/test_saved_pool_guard.py` and `test_data_io_local.py`.
-- **Not in the first integration.**
-  - `quantum_source` names a `QuantumSourceBlock`; there is no `saved` kind.
-  - `saved_samples` is not a flow parameter, and `SBD_ALLOW_POOL_MISMATCH` is not read.
-- **Where to connect it later.** Either of:
-  - a source kind in `qcsc-prefect-qiskit` (shared; this belongs with the sampling-mode work in
-    #76/#77);
-  - a `uhf_sqd`-local branch at the same place the walker obtains its `BitArray`.
-
-  Keep the reference fields (`norb`, `nelec`, `fcidump_sha256`, `reference_tag`, method) in the
-  first-release reference model and telemetry so that the guard can be ported unchanged.
-- **Caveats.**
-  - The key has no record of orbital rotations or `cache_token`; a pool sampled in a rotated
-    basis passes the guard.
-  - Legacy pools are only checked for their bit count.
-- **Validation needed.**
-  - Port `test_saved_pool_guard.py`.
-  - Check that every rejection happens before any solver job.
-  - Compare energies with the run that produced the pool.
+- **Ported (#91).** From kunalroy332/qcsc-prefect main at 149c564 (b9023b1, e7e1a53) with the
+  check of 3968e58, as the flow parameters `sampler.saved_samples` and
+  `sampler.allow_pool_mismatch` (README, "Diagonalizing a saved pool"; `uhf_sqd.sqd.load_saved_pool`):
+  - a `uhf_sqd`-local branch at the place the walker obtains its `BitArray`; no source kind in
+    `qcsc-prefect-qiskit`, since a saved pool is already reset-mitigated and has no `test`
+    register;
+  - the check also compares `reference_cache_key` and `bit_layout`;
+  - pools without `ref_meta`, such as the public Zenodo pools, are accepted with a warning.
+- **Validated.**
+  - Tests (`test_uhf_sqd_saved_pool.py`): a reloaded pool gives the device run's solves and
+    energies again; another width, reference or bit layout is refused; a damaged pool is
+    refused; walkers past the list reuse the first pool.
+  - NH2 with `diag_uhf` (2026-12-01): a pool saved by the device path, read back, gives the same
+    three step energies bit for bit.
+  - [2Fe-2S] from the public `ibm_fez` pool (tutorial `run_uhf_sqd_fe2s2_recovery.md`,
+    2026-12-01): BS-UHF -116.5126917 Ha, <S^2> 4.8932; one pass at 2,999,824 determinants
+    -116.5542447 Ha (author: -116.554 to -116.557); 3 steps x 3 K-batches at sqd_dim 2 x 10^7
+    -116.5999737 Ha (paper: -116.599974).
+- **Caveats kept.** The key has no record of orbital rotations; a pool without `ref_meta` is
+  only checked for its bit count.
 
 ## 3. Checkpoint and resume of the recovery loop
 
@@ -191,26 +192,31 @@ with `run_task.py`) turns several of these features on.
   (`roquo/run_task.py:301`), and `run_recover.py --ckpt-dir` sets it too.
 - **Where it is used.** `examples/sbd_uhf_recover_any_molecule`,
   `docs/tutorials/run_bs_uhf_sqd_roquo.md` and `docs/tutorials/run_bs_uhf_sqd_advanced_roquo.md`.
-- **Not in the first integration.** The environment variable is not read and no checkpoint is
-  written.
-- **Where to connect it later.** The same two points in the ported recovery loop: before the loop
-  for resume, and after each step's occupancy update for save. Keep the loop's per-step state
-  (`avg_occ`, `best_energy`, `best_carryover(_b)`) as explicit variables in the port, as the source
-  has them.
-- **Caveats.**
-  - In the flow, the key is only `(trial, walker)`; there is no Hamiltonian or sample identity.
-    That guard exists only in the ROQUO launcher.
-  - The walker RNG state is not saved, so a resumed run is not bit-identical to an uninterrupted
-    one.
-  - Upstream's open-loop SQD already has a content-keyed checkpoint
-    (`algorithms/open_loop/sqd/sqd_common/checkpoint.py` @ `dc481a1`). It should gain a reference
-    tag for UHF.
-  - Decide whether to keep the source behaviour or the content-keyed design. That is a behaviour
-    change that needs approval.
-- **Validation needed.**
-  - A resume gives the same final energy as an uninterrupted run, or the documented difference if
-    the RNG state stays unsaved.
-  - A checkpoint from another Hamiltonian or set of samples is rejected.
+- **Ported (#91).** From main at 149c564 (4a60460, dbf25c9, 34d89f2, 73aa034), as the flow
+  parameter `checkpoint_dir` (`uhf_sqd.checkpoint`; README, "Checkpoints"). Two changes from the
+  source, as this section proposed:
+  - the file keeps the whole loop state, the walker's random-generator state and the last step's
+    carryover included, so a resumed run gives the uninterrupted run's energies (the source
+    reseeded the generator and fed the best step's carryover to the next step);
+  - it records its samples and their sampling settings, the reference, the walker's initial
+    occupancies and carryover, `sqd_dim`, `n_batches`, walker seed and the solver's Davidson and
+    carryover settings and extra arguments, and a run with other ones, or with fewer steps than
+    it has completed, refuses it (the source's flow had no such check);
+  - a resumed device walker reads the pool it saved instead of sampling again.
+  An uninterrupted run is unchanged. An unreadable file is ignored, as in the source. A
+  checkpoint written by the source flow is not read (it has no identity record).
+- **Validated.**
+  - Tests: a run killed in a solve and started again makes the uninterrupted run's solves and
+    reaches its energies and trace; a finished checkpoint can be extended but not shortened;
+    other subspace or solver settings, or other samples, are refused; a device walker resumes
+    from its pool without sampling, and stops before sampling when it has none; writers use
+    temporary files of their own; an unreadable file starts the walker again.
+  - NH2 with `diag_uhf` (2026-12-01): killed in step 2 of 3 and resumed in a new process, the
+    three step energies equal the uninterrupted run's bit for bit.
+  - Through a Prefect server (2026-12-02): an NH2 pool that the flow saved, read back; the same
+    run killed with SIGKILL after step 1 and started again; both give the device run's three
+    step energies. A shorter run and other Davidson settings are refused. The [2Fe-2S] one pass
+    gives the direct-call energy to the last digit.
 
 ## 4. Active-space manifest input (BS-UNO-AVAS)
 
@@ -541,6 +547,9 @@ tutorial. The source's two examples are deferred, and tracked in
 - `examples/sbd_uhf_recover_any_molecule/` (`run_recover.py`, README, `walkthrough.ipynb`) needs
   sections 2 and 3, and uses the AF-group settings (ported as explicit parameters).
   - **Port it with** sample-pool loading (section 2) and checkpoint and resume (section 3).
+  - **Done for [2Fe-2S] (#91):** `docs/tutorials/run_uhf_sqd_fe2s2_recovery.md` runs it on the
+    paper's public `ibm_fez` pool (Zenodo 10.5281/zenodo.24575580). [4Fe-4S] recovery needs
+    GPUs and is not ported yet.
   - **Accepted when** it runs from the tutorial's NH2 (or another FCIDUMP in the repository) and
     a pool that the flow saved, and its energies match the run that produced the pool.
 - `examples/fe4s4_hci_from_bsuhf_reference/` uses the heat-bath CI app `sbd::gdb` (`544fa29` and

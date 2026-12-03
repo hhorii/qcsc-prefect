@@ -118,7 +118,9 @@ def prepare_walker(monkeypatch, *, solver, source=None, save_ndarray=None):
     monkeypatch.setattr(sqd, "get_run_logger", lambda: logger)
     monkeypatch.setattr(sqd.SBDSolverJob, "load", classmethod(lambda cls, name: solver))
     for name in ("recover_configurations", "postselect_bitstrings", "subsample_open_shell"):
-        monkeypatch.setattr(sqd, name, getattr(sqd, name).fn)
+        # Idempotent: a test may prepare a second walker after the first.
+        task = getattr(sqd, name)
+        monkeypatch.setattr(sqd, name, getattr(task, "fn", task))
 
     def load_source(quantum_source, *, num_orbitals, random_seed, trial_index, walker_index, **kw):
         if source is not None:
@@ -143,6 +145,9 @@ def run_walker(
     shots=400,
     n_batches=1,
     use_reset_mitigation=True,
+    saved_samples=(),
+    allow_pool_mismatch=False,
+    checkpoint_dir=None,
 ):
     return sqd.walker_sqd.fn(
         trial_index=0,
@@ -160,5 +165,10 @@ def run_walker(
         random_seed=1,
         n_recovery_steps=n_steps,
         n_batches=n_batches,
-        sampler_params=SamplerParameters(shots=shots),
+        sampler_params=SamplerParameters(
+            shots=shots,
+            saved_samples=list(saved_samples),
+            allow_pool_mismatch=allow_pool_mismatch,
+        ),
+        checkpoint_dir=checkpoint_dir,
     )

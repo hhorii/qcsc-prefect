@@ -56,7 +56,6 @@ def test_fcidump_is_required():
         (CircuitParameters, "use_error_aware_layout"),
         (SamplerParameters, "n_shot_batches"),
         (SamplerParameters, "dynamical_decoupling"),
-        (SamplerParameters, "saved_samples"),
         (DEParameters, "num_walker"),  # misspelled
         (ReferenceParameters, "af_group"),  # misspelled
     ],
@@ -65,6 +64,14 @@ def test_unknown_and_deferred_keys_are_rejected(model, field):
     kwargs = {"fcidump": "x.fcidump"} if model is FlowParameters else {}
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         model(**kwargs, **{field: 1})
+
+
+def test_saved_pools_and_checkpoints_are_off_by_default():
+    sampler = SamplerParameters()
+    assert sampler.saved_samples == [] and sampler.allow_pool_mismatch is False
+    assert FlowParameters(fcidump="x.fcidump").checkpoint_dir is None
+    pools = ["file:///pools/a.npz", "/pools/b.npz"]
+    assert SamplerParameters(saved_samples=pools).saved_samples == pools
 
 
 def test_reference_settings_validate():
