@@ -208,6 +208,51 @@ reaches the same energies.
   executable, the block names.
 - Use another `checkpoint_dir` for another setting.
 
+## Sampling a pool of your own on a QPU
+
+The public pool is not required: the same flow can sample [2Fe-2S] on an IBM Quantum QPU and save
+a pool of your own. The result will not be the paper's (another device, day and noise), but the
+procedure is the source's.
+
+> **Not run for [2Fe-2S].** The device path was run for NH2 (Step 9 of
+> [the NH2 tutorial](run_uhf_sqd_closed_loop_workflow.md), on `ibm_marrakesh`), not for this
+> 40-qubit circuit.
+
+1. Set up QRMI and the two Blocks as in Step 9 of the NH2 tutorial: QRMI in the flow's Python
+   environment on a Linux host, `qcsc-qrmi login`, a QRMI Runtime block with
+   `scheduler = "iqp"`, and a source Block of kind `qrmi`, here called `uhf-sqd-qpu`.
+2. Run the flow without `saved_samples`, with the source Block and the shots per walker:
+
+   ```python
+   params = fe2s2(sqd_dim=3_000_000, n_recovery_steps=1, n_batches=1)
+   params = params.model_copy(update={
+       "quantum_source": "uhf-sqd-qpu",
+       "sampler": params.sampler.model_copy(update={"saved_samples": [], "shots": 100_000}),
+   })
+   energy = uhf_sqd_de(parameters=params)
+   ```
+
+   The walker builds the LUCJ circuit from the BS-UHF reference (40 qubits, with the reset test
+   register), compiles it on the workflow host for the backend, submits one job, applies reset
+   mitigation, and saves the shots that pass as `raw_samples_t00_w0_<id>.npz` before any solve.
+   That pool carries a reference record (`ref_meta`), so a later run checks it against its
+   FCIDUMP and reference.
+3. Re-diagonalize that pool as often as needed without the device: put its path in
+   `saved_samples`, as in Steps 3 and 4 above.
+
+Expect only part of the shots to pass reset mitigation (the paper's 500,000-shot submission
+kept 130,964, about a quarter) and very few to land in the (15, 15) sector before recovery (under
+1% of the public pool); that is what configuration recovery is for. Start with fewer shots to check the setup.
+
+**Compared with the source's device runs.** With the source's defaults, its sampling is the
+procedure above: dynamical decoupling, twirling and the error-aware layout are off, and all
+shots go in one job. These options are not ported yet
+([UHF_SQD_DEFERRED_FEATURES.md](https://github.com/qiskit-community/qcsc-prefect/blob/main/algorithms/closed_loop/uhf-sqd/UHF_SQD_DEFERRED_FEATURES.md),
+sections 9 to 11); the authors' production configuration turned some of them on. The SABRE
+layout is searched for each circuit here and once per flow run in the source, which gives the
+same layout for the same circuit. Splitting a large number of shots over several jobs
+(`n_shot_batches`) is not ported either, so one job carries all the shots of a walker.
+
 ## Pool formats
 
 The flow saves the pool of a device run (Step 9 of the NH2 tutorial) as
