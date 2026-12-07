@@ -23,7 +23,7 @@ uv pip install --no-deps \
   -e packages/qcsc-prefect-executor \
   -e packages/qcsc-prefect-dice \
   -e packages/qcsc-prefect-qiskit
-
+-e packages/qcsc-prefect-sbd
 uv pip install -e algorithms/skqd
 ```
 
